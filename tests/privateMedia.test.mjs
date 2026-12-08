@@ -20,7 +20,7 @@ async function access(email, blocked = false, record = message) {
       integrations: { Core: { CreateFileSignedUrl: async params => {
         signed++;
         assert.equal(params.file_uri, 'private-secret');
-        assert.equal(params.expires_in, 300);
+        assert.equal(params.expires_in, 3600);
         return { signed_url: 'https://test.invalid/temporary' };
       } } },
     },

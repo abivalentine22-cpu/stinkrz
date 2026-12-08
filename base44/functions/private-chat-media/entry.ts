@@ -12,6 +12,9 @@ async function allowed(entities, me, other) {
   if (blocks.length) throw new Denied('Media unavailable');
   if (!(await entities.ScentProfile.filter({ user_email: other }, undefined, 1)).length) throw new Denied('Media unavailable');
 }
+// Links are reused by the client for their whole lifetime, so a longer window
+// means far fewer signing calls for the same attachment.
+const SIGNED_URL_TTL_SECONDS = 3600;
 function publicMessage(message) {
   const result = { ...message, has_private_media: !!message.media_uri };
   delete result.media_uri;
@@ -54,9 +57,9 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
     const other = message.sender_email === me.email ? message.receiver_email : message.sender_email;
     await allowed(entities, me.email, other);
     if (!message.media_uri) throw new Denied('This attachment needs privacy migration', 409);
-    const { signed_url } = await client.asServiceRole.integrations.Core.CreateFileSignedUrl({ file_uri: message.media_uri, expires_in: 300 });
+    const { signed_url } = await client.asServiceRole.integrations.Core.CreateFileSignedUrl({ file_uri: message.media_uri, expires_in: SIGNED_URL_TTL_SECONDS });
     if (!signed_url) throw new Error('Media signing failed');
-    return Response.json({ signed_url, expires_in: 300 }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ signed_url, expires_in: SIGNED_URL_TTL_SECONDS }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return Response.json({ error: error instanceof Denied ? error.message : 'Media request failed' }, { status: error instanceof Denied ? error.status : 500, headers: { 'Cache-Control': 'no-store' } });
   }
