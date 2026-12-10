@@ -101,3 +101,25 @@ test('new private schemas deny all direct access, and server choices match canon
  const options=(await fixture().invoke('discoveryPreferences')).body.result.available_tags;
  assert.deepEqual(options,normalizeInterestTags([...FETISH_OPTIONS,...SEX_KINK_TAG_GROUPS.flatMap(g=>g.tags)]).sort());
 });
+
+test('map refreshes use filtered results, remove newly excluded profiles, and keep message profile reads independent',async()=>{
+ const {secureClient}=await import('../src/api/secureClient.js');
+ const oldDocument=globalThis.document;
+ const handlers=new Set();
+ globalThis.document={visibilityState:'visible',addEventListener(_,fn){handlers.add(fn);},removeEventListener(_,fn){handlers.delete(fn);}};
+ let rows=[{id:'hair',user_email:'hair@example.com'}];const calls=[];
+ const client=secureClient({entities:{},functions:{invoke:async(_name,payload)=>{
+  calls.push(payload.action);
+  return {data:{result:payload.action==='mapList'?{profiles:rows,ownerMapView:false}:[{id:'hair',user_email:'hair@example.com'}]}};
+ }}});
+ const events=[];const stop=client.entities.ScentProfile.subscribeMap(event=>events.push(event));
+ try{
+  await new Promise(r=>setTimeout(r,0));
+  assert.equal(events[0].type,'create');assert.deepEqual(calls,['mapList']);
+  rows=[];events.length=0;
+  for(const refresh of handlers)await refresh();
+  assert.ok(events.some(e=>e.type==='delete'&&e.id==='hair'));
+  assert.equal((await client.entities.ScentProfile.list())[0].id,'hair');
+  assert.deepEqual(calls,['mapList','mapList','list']);
+ }finally{stop();globalThis.document=oldDocument;}
+});

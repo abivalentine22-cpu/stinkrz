@@ -17,7 +17,7 @@ const SECTIONS = [
   },
   {
     title: "4. Sharing Your Information",
-    content: `Your profile information (name, photo, photo gallery, age, bio, scent details, vibe badges, fetishes, gender, and sexuality) is visible to other Stinkrz users. Your messages and shared media are private between you and the recipient. We record who views your profile and who favorites (taps) you, and this information is visible to the relevant users. We do not sell your personal data to third parties. We may share data with service providers who help us operate the App (such as cloud storage and push notification providers), subject to confidentiality obligations.`,
+    content: `Your profile information (name, photo, photo gallery, age, bio, scent details, vibe badges, fetishes, gender, and sexuality) is visible to other Stinkrz users. Your messages and shared media are private between you and the recipient. We record who views your profile and who favorites (taps) you, and this information is visible to the relevant users. Your private discovery exclusions are stored separately from your public profile and are not shown to other users. We do not sell your personal data to third parties. We may share data with service providers who help us operate the App (such as cloud storage and push notification providers), subject to confidentiality obligations.`,
   },
   {
     title: "5. Notifications",
