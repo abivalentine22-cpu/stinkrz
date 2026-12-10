@@ -14,7 +14,7 @@ import { useScentMatchNotifications } from "@/hooks/useScentMatchNotifications";
 import { useBlockedUsers } from "@/hooks/useBlockedUsers";
 import { useAuth } from "@/lib/AuthContext";
 
-import { visibleMapProfile, hasOwnerMapView } from "@/lib/mapVisibility";
+import { visibleMapProfile } from "@/lib/mapVisibility";
 
 const SCENT_RING = {
   Fresh: "#34d399",
@@ -96,6 +96,8 @@ export default function ScentBlock() {
   const { user } = useAuth();
   const [mapFilters, setMapFilters] = useState({ minAge: "", maxAge: "", maxDistance: "", showerFrequency: "Any", lookingFor: "Any", scentCategory: "All", gender: "Any", sexuality: "Any" });
   const [selectedProfile, setSelectedProfile] = useState(null);
+  const [mapAccess, setMapAccess] = useState({ userId: null, enabled: false });
+  const ownerMapView = !!user?.id && mapAccess.userId === user.id && mapAccess.enabled;
   const [onlineListOpen, setOnlineListOpen] = useState(false);
   const [userPos, setUserPos] = useState(null);
   const [tracking, setTracking] = useState(false);
@@ -191,6 +193,7 @@ export default function ScentBlock() {
     if (!user?.email) return;
 
     let cancelled = false;
+    let verifiedOwnerMapView = false;
 
     async function initialLoad() {
       // Retry through transient rate-limit (429) errors so the user isn't
@@ -199,18 +202,24 @@ export default function ScentBlock() {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           let timeoutId;
-          const all = await Promise.race([
-            base44.entities.ScentProfile.list(),
+          const mapResult = await Promise.race([
+            base44.functions.invoke("secureEntities", { entity: "ScentProfile", action: "mapList" }).then(response => {
+              if (response.data?.error) throw new Error(response.data.error);
+              return response.data.result;
+            }),
             new Promise((_, reject) => { timeoutId = setTimeout(() => reject(new Error('Profile request timed out')), 15000); }),
           ]).finally(() => clearTimeout(timeoutId));
           if (cancelled) return;
+          verifiedOwnerMapView = mapResult.ownerMapView === true;
+          setMapAccess({ userId: user.id, enabled: verifiedOwnerMapView });
+          const all = mapResult.profiles;
           const mine = all.find(p => p.user_email === user.email);
           setMyProfile(mine || null);
           if (Number.isFinite(mine?.location_lat) && Number.isFinite(mine?.location_lng)) {
             setUserPos({ lat: mine.location_lat, lng: mine.location_lng });
           }
           setProfiles(
-            all.filter(p => p.user_email !== user.email).map(p => visibleMapProfile(p, user)).filter(Boolean)
+            all.filter(p => p.user_email !== user.email).map(p => visibleMapProfile(p, verifiedOwnerMapView)).filter(Boolean)
           );
           setProfileError(null);
           return;
@@ -246,7 +255,7 @@ export default function ScentBlock() {
         return;
       }
       if (event.type === "create" || event.type === "update") {
-        const processed = visibleMapProfile(event.data, user);
+        const processed = visibleMapProfile(event.data, verifiedOwnerMapView);
         setProfiles(prev => {
           const without = prev.filter(p => p.id !== event.id);
           return processed ? [...without, processed] : without;
@@ -485,7 +494,7 @@ export default function ScentBlock() {
         </div>
       )}
 
-      {hasOwnerMapView(user) && <ProfileDiagnostics />}
+      {ownerMapView && <ProfileDiagnostics />}
 
       {/* Top nav bar */}
       <div style={{ position: "absolute", top: "14px", left: "14px", right: "14px", zIndex: 1000, display: "flex", alignItems: "center", gap: "8px" }}>
@@ -571,9 +580,9 @@ export default function ScentBlock() {
           <Eye size={13} color={tracking ? "#c4b5fd" : "#94a3b8"} />
           {filtered.length} nearby
         </button>
-        {hasOwnerMapView(user) && <span> · Admin view: includes inactive members</span>}
-        {(onlineCount > 0 || hasOwnerMapView(user)) && (
-          hasOwnerMapView(user) ? (
+        {ownerMapView && <span> · Admin view: includes inactive members</span>}
+        {(onlineCount > 0 || ownerMapView) && (
+          ownerMapView ? (
             <button onClick={() => setOnlineListOpen(true)} aria-label={`Show ${onlineCount} online members`} aria-haspopup="dialog" style={{ color: "#4ade80", display: "flex", alignItems: "center", gap: "3px", background: "transparent", border: "none", padding: "5px 2px", font: "inherit", cursor: "pointer" }}>
               · <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#4ade80", display: "inline-block" }} /> {onlineCount} online
             </button>
@@ -586,7 +595,7 @@ export default function ScentBlock() {
         {totalUsers !== null && <span> · {totalUsers.toLocaleString()} total users</span>}
       </div>
 
-      {hasOwnerMapView(user) && (
+      {ownerMapView && (
         <DialogPrimitive.Root open={onlineListOpen} onOpenChange={setOnlineListOpen}>
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay style={{ position: "fixed", inset: 0, zIndex: 2000, background: "rgba(0,0,0,0.7)" }} />

@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { visibleMapProfile, hasOwnerMapView } from '../src/lib/mapVisibility.js';
+import { visibleMapProfile } from '../src/lib/mapVisibility.js';
 
-const owner = {id:'69faa8a3ff7324c96aef6557',role:'admin'};
-const member = {id:'member',role:'user'};
+const owner = true;
+const member = false;
 const now = Date.parse('2026-10-07T22:00:00Z');
 const profile = {location_lat:45.5,location_lng:-122.67,is_online:false,last_active:'2026-10-01T00:00:00Z'};
 
-test('only the identified owner with admin role gets inactive map visibility', () => {
+test('only a verified boolean capability enables inactive map display', () => {
  assert.equal(visibleMapProfile(profile,owner,now).last_active,profile.last_active);
  assert.equal(visibleMapProfile(profile,member,now),null);
  assert.equal(visibleMapProfile(profile,{id:'another-admin',role:'admin'},now),null);
- assert.equal(hasOwnerMapView({...owner,role:'user'}),false);
- assert.equal(hasOwnerMapView(null),false);
+ assert.equal(visibleMapProfile(profile, {ownerMapView:true}, now),null);
+ assert.equal(visibleMapProfile(profile, null, now),null);
 });
 test('owner view still hides invisible profiles and missing locations', () => {
  assert.equal(visibleMapProfile({...profile,invisible_mode:true},owner,now),null);

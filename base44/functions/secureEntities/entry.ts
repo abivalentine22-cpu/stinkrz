@@ -143,6 +143,20 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
     ownerDiagnostics = profileRead && me.id === "69faa8a3ff7324c96aef6557" && me.role === "admin";
     if (!Object.hasOwn(FIELDS, entity)) fail('Unsupported entity', 400);
     const entities = client.asServiceRole.entities;
+    if (action === 'mapList') {
+      if (entity !== 'ScentProfile') fail('Unsupported map entity', 400);
+      const ownerMapView = me.id === "69faa8a3ff7324c96aef6557" && me.role === "admin";
+      const now = Date.now();
+      const rows = await readRows(entities, entity, me.email, {}, measure);
+      const profiles = rows.filter(row => {
+        if (row.user_email === me.email) return true;
+        if (!Number.isFinite(row.location_lat) || !Number.isFinite(row.location_lng) || row.invisible_mode) return false;
+        if (ownerMapView || row.show_online_status === false) return true;
+        const elapsed = now - Date.parse(row.last_active);
+        return Number.isFinite(elapsed) && elapsed <= 48 * 60 * 60 * 1000;
+      });
+      return respond({ result: { profiles, ownerMapView } });
+    }
     if (['get','update','delete'].includes(action) && (typeof id !== 'string' || !id.trim())) fail('Invalid record id', 400);
     if (action === 'reconcileMessages') {
       if (entity !== 'ChatMessage' || !Array.isArray(ids) || ids.length < 1 || ids.length > 1000 || ids.some(value => typeof value !== 'string' || !value.trim() || value.length > 200)) fail('Invalid message ids', 400);
