@@ -1,0 +1,14 @@
+/* Darken only the raster tiles; profile pins and controls keep their own colors. */
+.stinkrz-raster-map.leaflet-container {
+  background: hsl(var(--background));
+}
+.stinkrz-raster-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.82) saturate(0.55);
+}
+.stinkrz-raster-map .leaflet-control-attribution {
+  background: hsl(var(--background) / 0.92);
+  color: hsl(var(--muted-foreground));
+}
+.stinkrz-raster-map .leaflet-control-attribution a {
+  color: hsl(var(--primary));
+}

@@ -2,6 +2,7 @@ import * as maplibre from "maplibre-gl";
 import * as leaflet from "leaflet";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "leaflet/dist/leaflet.css";
+import "./mapSurface.css";
 
 function waitFor(target, event, signal, timeoutMs, errorEvent) {
   return new Promise((resolve, reject) => {
@@ -31,18 +32,19 @@ export async function createMapSurface(container, { signal, timeoutMs = 12000, v
     container.replaceChildren();
     container.classList.remove('maplibregl-map');
   }
+  container.classList.add('stinkrz-raster-map');
   const native = raster.map(container, { zoomControl: false, attributionControl: true }).setView([45.505, -122.675], 13);
   const tiles = raster.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   });
   const ready = waitFor(tiles, 'tileload', signal, timeoutMs);
   tiles.addTo(native);
-  try { await ready; } catch (error) { native.remove(); throw error; }
+  try { await ready; } catch (error) { native.remove(); container.classList.remove('stinkrz-raster-map'); throw error; }
   const map = {
     on: (event, callback) => native.on(event, callback),
     setCenter: ([lng, lat]) => native.panTo([lat, lng]),
     flyTo: ({ center: [lng, lat], zoom, duration = 1000 }) => native.flyTo([lat, lng], zoom, { duration: duration / 1000 }),
-    zoomIn: () => native.zoomIn(), zoomOut: () => native.zoomOut(), remove: () => native.remove(),
+    zoomIn: () => native.zoomIn(), zoomOut: () => native.zoomOut(), remove: () => { native.remove(); container.classList.remove('stinkrz-raster-map'); },
   };
   return { map, createMarker(element) {
     const marker = raster.marker([0, 0], { icon: raster.divIcon({ html: element, className: 'stinkrz-map-pin', iconSize: [44, 65], iconAnchor: [22, 65] }) });

@@ -12,7 +12,7 @@ class Events {
 }
 function setup(vectorMode='fail',loadTiles=true){
  const calls=[];let vectorMap;
- const container={replaceChildren(){calls.push('clear');},classList:{remove(){}}};
+ const container={replaceChildren(){calls.push('clear');},classList:{add(){},remove(){}}};
  class VectorMap extends Events {
   constructor(){super();if(vectorMode==='fail')throw new Error('WebGL2 unavailable');vectorMap=this;if(vectorMode==='load')queueMicrotask(()=>this.emit('load'));}
   remove(){calls.push('remove-vector');}

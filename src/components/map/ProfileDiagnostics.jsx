@@ -15,7 +15,7 @@ export default function ProfileDiagnostics() {
   }, [open]);
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger asChild>
-      <button className="absolute right-4 top-16 rounded-lg bg-background/95 border border-primary/30 px-3 py-2 text-xs text-primary" style={{ zIndex: 1200 }}>Loading diagnostics</button>
+      <button className="absolute right-4 top-16 rounded-lg bg-background/95 border border-primary/30 px-3 py-2 text-xs text-primary" style={{ zIndex: 1200 }}>Profile diagnostics</button>
     </Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay style={{ position: "fixed", inset: 0, zIndex: 2100, background: "rgba(0,0,0,.7)" }} />
