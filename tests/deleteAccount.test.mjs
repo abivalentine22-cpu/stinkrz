@@ -44,6 +44,8 @@ test('unauthenticated and incomplete identities never access privileged records'
 test('all pages, both referral directions, tokens, partner typing and related reactions are cleaned; User is last', async () => {
   const data = {
     ScentProfile: Array.from({length:205}, (_,i) => ({ id: String(i).padStart(3,'0'), user_email: email })),
+    DiscoveryPreference: [{id:'discovery',user_id:'self'},{id:'other-discovery',user_id:'victim'}],
+    PremiumEntitlement: [{id:'premium',user_id:'self'},{id:'other-premium',user_id:'victim'}],
     PushToken: [{id:'token',user_email:email},{id:'other-token',user_email:'other'}],
     Referral: [{id:'out',referrer_email:email},{id:'in',referred_email:email}],
     ChatMessage: [{id:'message',sender_email:email,receiver_email:email},{id:'other-message',sender_email:'other',receiver_email:'another'}],
@@ -64,6 +66,8 @@ test('all pages, both referral directions, tokens, partner typing and related re
   assert.deepEqual(data.PushToken.map(r => r.id),['other-token']);
   assert.deepEqual(data.ChatMessage.map(r => r.id),['other-message']);
   assert.equal(data.Referral.length,0);
+  assert.deepEqual(data.DiscoveryPreference.map(r=>r.id),['other-discovery']);
+  assert.deepEqual(data.PremiumEntitlement.map(r=>r.id),['other-premium']);
   assert.equal(data.TypingIndicator.length,0);
   assert.equal(updated[0][2].reported_user_email,'[deleted]');
   assert.equal(data.Report[0].details,'Evidence');

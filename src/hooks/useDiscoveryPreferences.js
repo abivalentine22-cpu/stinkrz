@@ -17,7 +17,7 @@ export function useDiscoveryPreferences() {
     staleTime: 30000, refetchOnWindowFocus: false,
   });
   const save = useMutation({
-    mutationFn: (data) => invoke("saveDiscoveryPreferences", data),
+    mutationFn: (/** @type {{enabled: boolean, excluded_tags: string[]}} */ data) => invoke("saveDiscoveryPreferences", data),
     onSuccess: (data) => {
       client.setQueryData(key, data);
       client.invalidateQueries({ queryKey: ["discovery-profiles"] });
