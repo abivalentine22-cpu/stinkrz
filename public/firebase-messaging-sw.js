@@ -1,7 +1,7 @@
 // Firebase Cloud Messaging background service worker.
 // Uses the compat SDK via CDN so it runs without bundling.
-importScripts("https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js");
-importScripts("https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js");
+importScripts("https://www.gstatic.com/firebasejs/13.5.0/firebase-app-compat.js");
+importScripts("https://www.gstatic.com/firebasejs/13.5.0/firebase-messaging-compat.js");
 
 firebase.initializeApp({
   apiKey: "AIzaSyAyAtv-X-h7SzOy4KWkUKNRKu7TQBfn8Qw",
