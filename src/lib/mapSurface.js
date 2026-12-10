@@ -1,4 +1,5 @@
 import * as maplibre from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import * as leaflet from "leaflet";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "leaflet/dist/leaflet.css";
@@ -22,6 +23,8 @@ function waitFor(target, event, signal, timeoutMs, errorEvent) {
 export async function createMapSurface(container, { signal, timeoutMs = 12000, vector = maplibre, raster = leaflet } = {}) {
   let vectorMap;
   try {
+    // MapLibre 6 resolves an unbundled worker URL by default. Vite must emit it.
+    vector.setWorkerUrl?.(maplibreWorkerUrl);
     vectorMap = new vector.Map({ container, style: 'https://tiles.openfreemap.org/styles/dark', center: [-122.675, 45.505], zoom: 13, attributionControl: {}, fadeDuration: 100 });
     await waitFor(vectorMap, 'load', signal, timeoutMs, 'error');
     return { map: vectorMap, createMarker: element => new vector.Marker({ element, anchor: 'bottom' }) };
