@@ -1,3 +1,4 @@
+import DiscoveryFiltersCard from "@/components/premium/DiscoveryFiltersCard";
 import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -131,6 +132,8 @@ export default function Settings() {
         </Button>
         <h1 className="font-heading text-2xl font-bold">Settings</h1>
       </div>
+
+      <DiscoveryFiltersCard />
 
       {/* Scent Preferences */}
       <div className="bg-card border border-border rounded-2xl p-6 mb-5">

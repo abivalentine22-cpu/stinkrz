@@ -47,8 +47,9 @@ export function secureClient(client) {
     inFlightReads.set(key, request);
     return request;
   };
-  const channelFor = (entity) => {
-    if (channels.has(entity)) return channels.get(entity);
+  const channelFor = (entity, mode = 'list') => {
+    const channelKey = mode === 'list' ? entity : `${entity}:${mode}`;
+    if (channels.has(channelKey)) return channels.get(channelKey);
     const listeners = new Set();
     let snapshot = new Map();
     let running = false;
@@ -61,7 +62,8 @@ export function secureClient(client) {
       running = true;
       const requestGeneration = generation;
       try {
-        const rows = await call(entity, 'list', { limit: 1000 });
+        const result = await call(entity, mode, { limit: 1000 });
+        const rows = mode === 'mapList' ? result.profiles : result;
         if (requestGeneration !== generation || !listeners.size) return;
         const next = new Map(rows.map(row => [row.id, row]));
         if (entity === 'ChatMessage') {
@@ -127,7 +129,7 @@ export function secureClient(client) {
         };
       },
     };
-    channels.set(entity, channel);
+    channels.set(channelKey, channel);
     return channel;
   };
   const handlers = new Map();
@@ -138,7 +140,7 @@ export function secureClient(client) {
         const mutate = async (action, params) => {
           const result = await call(name, action, params);
           if (name === 'BlockedUser') channels.forEach(c => void c.refresh());
-          else if (channels.has(name)) void channels.get(name).refresh();
+          else channels.forEach((channel, key) => { if (key === name || key.startsWith(name + ':')) void channel.refresh(); });
           return result;
         };
         handlers.set(name, {
@@ -149,6 +151,7 @@ export function secureClient(client) {
           update: (id,data) => mutate('update', { id,data }),
           delete: id => mutate('delete', { id }),
           subscribe: callback => channelFor(name).subscribe(callback),
+          subscribeMap: callback => channelFor(name, 'mapList').subscribe(callback),
         });
       }
       return handlers.get(name);

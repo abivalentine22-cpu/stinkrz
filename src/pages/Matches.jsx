@@ -24,10 +24,13 @@ export default function Matches() {
   const { favorites, favoritedBy, sendWhiff } = useFavorites(user?.email);
 
   const { data: profiles = [], isLoading: profilesLoading, isError: profilesError } = useQuery({
-    queryKey: ["all-profiles"],
-    queryFn: () => base44.entities.ScentProfile.list(),
+    queryKey: ["discovery-profiles", user?.id],
+    queryFn: async () => {
+      const response = await base44.functions.invoke("secureEntities", { entity: "ScentProfile", action: "discoveryList" });
+      return response.data.result;
+    },
     enabled: !!user?.email,
-    staleTime: 5 * 60_000,
+    staleTime: 0,
   });
 
   const profileMap = useMemo(() => {
@@ -37,9 +40,9 @@ export default function Matches() {
   }, [profiles]);
 
   // favorites = who I whiffed; favoritedBy = who whiffed me.
-  const matches = useMemo(() => favorites.filter(e => favoritedBy.includes(e)), [favorites, favoritedBy]);
-  const pendingMe = useMemo(() => favoritedBy.filter(e => !favorites.includes(e)), [favorites, favoritedBy]);
-  const pendingThem = useMemo(() => favorites.filter(e => !favoritedBy.includes(e)), [favorites, favoritedBy]);
+  const matches = useMemo(() => favorites.filter(e => favoritedBy.includes(e) && profileMap[e]), [favorites, favoritedBy, profileMap]);
+  const pendingMe = useMemo(() => favoritedBy.filter(e => !favorites.includes(e) && profileMap[e]), [favorites, favoritedBy, profileMap]);
+  const pendingThem = useMemo(() => favorites.filter(e => !favoritedBy.includes(e) && profileMap[e]), [favorites, favoritedBy, profileMap]);
 
   const goToMessage = (profile, email) =>
     navigate("/messages", { state: { openConversationWith: profile || { user_email: email } } });

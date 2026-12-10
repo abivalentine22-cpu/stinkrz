@@ -244,7 +244,8 @@ export default function ScentBlock() {
 
     initialLoad().finally(() => { if (!cancelled) setLoading(false); });
 
-    const unsub = base44.entities.ScentProfile.subscribe((event) => {
+    const unsub = base44.entities.ScentProfile.subscribeMap((event) => {
+      if (cancelled) return;
       if (event.data?.user_email === user.email) {
         if (event.type === "create" || event.type === "update") {
           setMyProfile(event.data);
@@ -262,6 +263,7 @@ export default function ScentBlock() {
         });
       } else if (event.type === "delete") {
         setProfiles(prev => prev.filter(p => p.id !== event.id));
+        setSelectedProfile(current => current?.id === event.id ? null : current);
       }
     });
 

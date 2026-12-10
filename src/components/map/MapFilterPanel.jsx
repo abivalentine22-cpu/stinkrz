@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import React, { useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 
@@ -67,6 +68,8 @@ export default function MapFilterPanel({ filters, onChange }) {
               </button>
             </div>
           </div>
+
+          <Link to="/settings#discovery-filters" className="block mb-4 text-xs text-primary underline">Unleashed discovery filters</Link>
 
           <Field label="Scent Category">
             <ScentChips value={filters.scentCategory} onChange={v => onChange({ ...filters, scentCategory: v })} />
