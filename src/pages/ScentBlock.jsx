@@ -475,7 +475,7 @@ export default function ScentBlock() {
 
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden" }}>
-      {loading && (
+      {(loading || !mapReady) && !mapError && (
         <div style={{
           position: "absolute", top: "64px", left: "14px", zIndex: 1000,
           padding: "10px 14px", borderRadius: "12px", gap: "10px", pointerEvents: "none",
@@ -483,7 +483,7 @@ export default function ScentBlock() {
           display: "flex", alignItems: "center", justifyContent: "center",
         }}>
           <div style={{ width: "20px", height: "20px", borderRadius: "50%", border: "2px solid rgba(167,139,250,0.2)", borderTopColor: "#a78bfa", animation: "spin 0.8s linear infinite" }} />
-          <span role="status" style={{ color: "#c4b5fd", fontSize: "13px" }}>Loading profiles…</span>
+          <span role="status" style={{ color: "#c4b5fd", fontSize: "13px" }}>{!mapReady ? "Loading map…" : "Loading profiles…"}</span>
         </div>
       )}
 
