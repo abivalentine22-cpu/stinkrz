@@ -1,3 +1,4 @@
+import { normalizeInterestTags } from "@/lib/interestTags";
 import React from "react";
 import { Badge } from "@/components/ui/badge";
 import { SEX_KINK_TAG_GROUPS, SEXUAL_HEALTH_OPTIONS } from "@/lib/demoData";
@@ -14,9 +15,10 @@ import { ShieldCheck } from "lucide-react";
  *  - onSexualHealthChange: (string[]) => void
  */
 export default function SexKinkTagPicker({ sexKinkTags = [], onSexKinkTagsChange, sexualHealth = [], onSexualHealthChange }) {
+  const selectedTags = normalizeInterestTags(sexKinkTags);
   const toggleTag = (tag) => {
     onSexKinkTagsChange(
-      sexKinkTags.includes(tag) ? sexKinkTags.filter((t) => t !== tag) : [...sexKinkTags, tag]
+      selectedTags.includes(tag) ? selectedTags.filter((t) => t !== tag) : [...selectedTags, tag]
     );
   };
 
@@ -35,7 +37,7 @@ export default function SexKinkTagPicker({ sexKinkTags = [], onSexKinkTagsChange
           </p>
           <div className="flex flex-wrap gap-2">
             {group.tags.map((tag) => {
-              const selected = sexKinkTags.includes(tag);
+              const selected = selectedTags.includes(tag);
               return (
                 <Badge
                   key={tag}

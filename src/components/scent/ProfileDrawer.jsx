@@ -1,3 +1,4 @@
+import { profileInterestTags } from "@/lib/interestTags";
 import React, { useState, useEffect, useMemo } from "react";
 import ProfilePhotoZoom from "./ProfilePhotoZoom";
 import { scentIntensity } from "@/lib/scentIntensity";
@@ -28,6 +29,7 @@ const TRAVEL_LABELS = {
 
 export default function ProfileDrawer({ profile, open, onClose, onMessage, onReport }) {
   const ringColor = SCENT_COLORS[profile?.scent_category] || "#94a3b8";
+  const { fetishes, sexKinkTags } = profileInterestTags(profile);
   const intensityDots = Array.from({ length: 5 }, (_, i) => i < (profile?.scent_intensity || 0));
   const { isBlocked, blockUser, unblockUser } = useBlockedUsers();
   const { user } = useAuth();
@@ -252,11 +254,11 @@ export default function ProfileDrawer({ profile, open, onClose, onMessage, onRep
                 </div>
               )}
 
-              {profile.fetishes?.length > 0 && (
+              {fetishes.length > 0 && (
                 <div>
                   <div style={{ fontSize: "10px", color: "#64748b", marginBottom: "8px", fontFamily: "var(--font-body)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Fetishes & Kinks</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                    {profile.fetishes.map((fetish) => (
+                    {fetishes.map((fetish) => (
                       <span key={fetish} style={{
                         fontSize: "11px", fontFamily: "var(--font-body)",
                         padding: "3px 10px", borderRadius: "9999px",
@@ -268,11 +270,11 @@ export default function ProfileDrawer({ profile, open, onClose, onMessage, onRep
                 </div>
               )}
 
-              {profile.sex_kink_tags?.length > 0 && (
+              {sexKinkTags.length > 0 && (
                 <div>
                   <div style={{ fontSize: "10px", color: "#64748b", marginBottom: "8px", fontFamily: "var(--font-body)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Sex & Kink</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                    {profile.sex_kink_tags.map((tag) => (
+                    {sexKinkTags.map((tag) => (
                       <span key={tag} style={{
                         fontSize: "11px", fontFamily: "var(--font-body)",
                         padding: "3px 10px", borderRadius: "9999px",

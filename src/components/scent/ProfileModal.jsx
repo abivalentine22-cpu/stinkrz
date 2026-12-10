@@ -1,3 +1,4 @@
+import { profileInterestTags } from "@/lib/interestTags";
 import React from "react";
 import ProfilePhotoZoom from "./ProfilePhotoZoom";
 import { scentIntensity } from "@/lib/scentIntensity";
@@ -18,6 +19,7 @@ const SCENT_COLORS = {
 export default function ProfileModal({ profile, open, onClose, onMessage }) {
   if (!profile) return null;
 
+  const { fetishes, sexKinkTags } = profileInterestTags(profile);
   const intensityDots = Array.from({ length: 5 }, (_, i) => i < (profile.scent_intensity || 0));
 
   return (
@@ -115,11 +117,11 @@ export default function ProfileModal({ profile, open, onClose, onMessage }) {
           )}
 
           {/* Fetishes & Kinks */}
-          {profile.fetishes?.length > 0 && (
+          {fetishes.length > 0 && (
             <div>
               <p className="text-xs text-muted-foreground font-body mb-2">Fetishes & Kinks</p>
               <div className="flex flex-wrap gap-1.5">
-                {profile.fetishes.map((fetish) => (
+                {fetishes.map((fetish) => (
                   <Badge key={fetish} variant="secondary" className="font-body text-xs bg-destructive/10 text-destructive border border-destructive/30">
                     {fetish}
                   </Badge>

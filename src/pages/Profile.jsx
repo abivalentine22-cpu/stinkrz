@@ -1,3 +1,4 @@
+import { normalizeInterestTags } from "@/lib/interestTags";
 import React, { useState, useEffect, useRef } from "react";
 import { scentIntensity } from "@/lib/scentIntensity";
 import IntensityGuide from "@/components/scent/IntensityGuide";
@@ -74,8 +75,8 @@ export default function Profile() {
         scent_category: myProfile.scent_category || "Neutral",
         scent_intensity: myProfile.scent_intensity || 3,
         vibe_badges: myProfile.vibe_badges || [],
-        fetishes: myProfile.fetishes || [],
-        sex_kink_tags: myProfile.sex_kink_tags || [],
+        fetishes: normalizeInterestTags(myProfile.fetishes),
+        sex_kink_tags: normalizeInterestTags(myProfile.sex_kink_tags),
         sexual_health: myProfile.sexual_health || [],
         shower_frequency: myProfile.shower_frequency || "Classified",
         scent_preferences: myProfile.scent_preferences || [],
