@@ -17,10 +17,11 @@ function waitFor(target, event, signal, timeoutMs, errorEvent) {
   });
 }
 
+/** @param {HTMLElement} container @param {{signal?: AbortSignal, timeoutMs?: number, vector?: typeof maplibre, raster?: typeof leaflet}} [options] */
 export async function createMapSurface(container, { signal, timeoutMs = 12000, vector = maplibre, raster = leaflet } = {}) {
   let vectorMap;
   try {
-    vectorMap = new vector.Map({ container, style: 'https://tiles.openfreemap.org/styles/dark', center: [-122.675, 45.505], zoom: 13, attributionControl: true, fadeDuration: 100 });
+    vectorMap = new vector.Map({ container, style: 'https://tiles.openfreemap.org/styles/dark', center: [-122.675, 45.505], zoom: 13, attributionControl: {}, fadeDuration: 100 });
     await waitFor(vectorMap, 'load', signal, timeoutMs, 'error');
     return { map: vectorMap, createMarker: element => new vector.Marker({ element, anchor: 'bottom' }) };
   } catch (error) {
