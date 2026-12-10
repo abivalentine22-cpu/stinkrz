@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import * as maplibregl from "maplibre-gl";
+import { createMapSurface } from "@/lib/mapSurface";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import "maplibre-gl/dist/maplibre-gl.css";
 import ProfileDrawer from "@/components/scent/ProfileDrawer";
 import { base44 } from "@/api/base44Client";
 import { locationPatch } from "@/lib/location";
@@ -116,6 +115,8 @@ export default function ScentBlock() {
   const mapContainerRef = useRef(null);
   const mapMovedByUserRef = useRef(false);
   const mapRef = useRef(null);
+  const markerFactoryRef = useRef(null);
+  const [mapError, setMapError] = useState(null);
   const markersRef = useRef({});
   const youMarkerRef = useRef(null);
   const watchIdRef = useRef(null);
@@ -158,31 +159,29 @@ export default function ScentBlock() {
     }
   }, []);
 
-  // Init MapLibre map
+  // Keep the map usable when WebGL initialization or vector loading fails.
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
-
-    const map = new maplibregl.Map({
-      container: mapContainerRef.current,
-      style: "https://tiles.openfreemap.org/styles/dark",
-      center: [-122.675, 45.505],
-      zoom: 13,
-      attributionControl: false,
-      fadeDuration: 100, // faster tile fade-in
+    const controller = new AbortController();
+    let surface = null;
+    createMapSurface(mapContainerRef.current, { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) { result.map.remove(); return; }
+      surface = result;
+      mapRef.current = result.map;
+      markerFactoryRef.current = result.createMarker;
+      result.map.on("dragstart", () => { mapMovedByUserRef.current = true; });
+      result.map.on("movestart", event => { if (event.originalEvent) mapMovedByUserRef.current = true; });
+      setMapError(null);
+      setMapReady(true);
+    }).catch(() => {
+      if (!controller.signal.aborted) setMapError("The map could not load. Check your connection and tap Retry.");
     });
-
-    mapRef.current = map;
-
-    map.on("load", () => setMapReady(true));
-    map.on("dragstart", () => { mapMovedByUserRef.current = true; });
-    map.on("movestart", (event) => {
-      if (event.originalEvent) mapMovedByUserRef.current = true;
-    });
-
     return () => {
-      map.remove();
+      controller.abort();
+      surface?.map.remove();
       markersRef.current = {};
       youMarkerRef.current = null;
+      markerFactoryRef.current = null;
       mapRef.current = null;
       setMapReady(false);
     };
@@ -406,7 +405,7 @@ export default function ScentBlock() {
       true
     );
     if (myProfile) el.addEventListener("click", () => setSelectedProfile(myProfile));
-    youMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "bottom" })
+    youMarkerRef.current = markerFactoryRef.current(el)
       .setLngLat(lngLat)
       .addTo(map);
   }, [mapReady, youPos.lat, youPos.lng]);
@@ -425,7 +424,7 @@ export default function ScentBlock() {
       true
     );
     if (myProfile) el.addEventListener("click", () => setSelectedProfile(myProfile));
-    youMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "bottom" })
+    youMarkerRef.current = markerFactoryRef.current(el)
       .setLngLat(lngLat)
       .addTo(map);
   }, [myProfile?.avatar_url]);  
@@ -459,7 +458,7 @@ export default function ScentBlock() {
       el.style.transform = "scale(0.6)";
       el.style.transition = "opacity 0.25s ease, transform 0.25s ease";
 
-      const marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
+      const marker = markerFactoryRef.current(el)
         .setLngLat([profile.location_lng, profile.location_lat])
         .addTo(map);
 
@@ -489,9 +488,9 @@ export default function ScentBlock() {
       )}
 
       <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
-      {(profileError || reportError) && (
+      {(mapError || profileError || reportError) && (
         <div role="alert" style={{ position: "absolute", top: "64px", left: "14px", right: "14px", zIndex: 1100, background: "#251b2f", color: "#fecaca", padding: "12px", borderRadius: "12px", fontSize: "13px" }}>
-          {profileError || reportError}{" "}
+          {mapError || profileError || reportError}{" "}
           <button onClick={() => window.location.reload()} style={{ textDecoration: "underline" }}>Retry</button>
         </div>
       )}
