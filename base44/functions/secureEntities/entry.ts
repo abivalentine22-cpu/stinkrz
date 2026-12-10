@@ -24,6 +24,33 @@ const pair = (a, b) => ({ $or: [{ blocker_email: a, blocked_email: b }, { blocke
 const participant = (email) => ({ $or: [{ sender_email: email }, { receiver_email: email }] });
 const snap = (n) => Math.round(n * 100) / 100;
 
+// Owner preview is server-only until Unleashed billing is launched.
+const isOwnerAdmin = me => me?.id === "69faa8a3ff7324c96aef6557" && me?.role === "admin";
+const DISCOVERY_OPTIONS = ["ABDL", "Armpit Worship", "BDSM", "Body Hair", "Body Sweat", "Bondage", "Bottom", "Butt Plugs", "Chastity", "Choking", "Cuck", "Daddy", "Dominant", "Double Penetration", "Edge Play", "Edging", "Exhibitionism", "Farts", "Feet", "Fisting", "Furry", "Gags", "Gear", "Group Play", "Handler", "Hole Stretching", "Impact Play", "Kinky", "Latex", "Leather", "Massage", "Musk", "Oral", "Pet Play", "Photo & Video", "Pits", "Praise", "Public Play", "Pup", "Puppy Play", "Rimming", "Roleplay", "Rope", "Rubber", "Scat", "Sensory Play", "Servicing", "Shoes / Sneakers", "Side", "Sloppy Kissing", "Sneakers", "Socks", "Spanking", "Spit", "Submissive", "Switch", "Taking Orders", "Throat Training", "Top", "Underwear", "Uniforms", "Vanilla", "Vers", "Voyeurism", "Water Sports", "Wax Play", "Worn Clothes", "Worn Underwear", "Wrestling"];
+const DISCOVERY_ALIASES = { "Hairy Body": "Body Hair", Dom: "Dominant", Sub: "Submissive", Sweat: "Body Sweat" };
+const canonicalTags = tags => [...new Set((Array.isArray(tags) ? tags : []).filter(tag => typeof tag === 'string').map(tag => Object.hasOwn(DISCOVERY_ALIASES, tag) ? DISCOVERY_ALIASES[tag] : tag))];
+async function discoveryState(entities, me) {
+  if (!me.id) fail('Sign in again to load discovery preferences', 401);
+  const [preferences, entitlements] = await Promise.all([
+    entities.DiscoveryPreference.filter({ user_id: me.id }, '-updated_date', 1),
+    entities.PremiumEntitlement.filter({ user_id: me.id }, '-updated_date', 1),
+  ]);
+  const entitlement = entitlements[0];
+  const preview = isOwnerAdmin(me);
+  const active = preview || (entitlement?.user_id === me.id && entitlement.plan === 'unleashed' && entitlement.status === 'active' && Date.parse(entitlement.expires_at) > Date.now());
+  const preference = preferences[0]?.user_id === me.id ? preferences[0] : null;
+  return { active, preview, enabled: preference?.enabled === true, excluded_tags: canonicalTags(preference?.excluded_tags), preference };
+}
+function applyDiscovery(rows, me, state) {
+  if (!state.active || !state.enabled || !state.excluded_tags.length) return rows;
+  const excluded = new Set(state.excluded_tags);
+  return rows.filter(row => row.user_email === me.email || !canonicalTags([...(row.fetishes || []), ...(row.sex_kink_tags || [])]).some(tag => excluded.has(tag)));
+}
+function discoveryResponse(state) {
+  return { active: state.active, preview: state.preview, enabled: state.enabled, excluded_tags: state.excluded_tags, available_tags: DISCOVERY_OPTIONS };
+}
+
+
 async function all(entity, query, sort = '-created_date') {
   const result = [];
   for (let skip = 0; skip < 10000; skip += 500) {
@@ -140,15 +167,35 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
     if (!me?.email) return respond({ error: 'Unauthorized' }, { status: 401 });
     const { entity, action, id, ids, data = {}, query = {}, sort = '-created_date', limit = 1000, skip = 0 } = await req.json();
     profileRead = entity === "ScentProfile" && (action === "list" || action === "get");
-    ownerDiagnostics = profileRead && me.id === "69faa8a3ff7324c96aef6557" && me.role === "admin";
+    ownerDiagnostics = profileRead && isOwnerAdmin(me);
     if (!Object.hasOwn(FIELDS, entity)) fail('Unsupported entity', 400);
     const entities = client.asServiceRole.entities;
+    if (action === 'discoveryPreferences' || action === 'saveDiscoveryPreferences') {
+      if (entity !== 'ScentProfile') fail('Unsupported preference entity', 400);
+      const state = await discoveryState(entities, me);
+      if (action === 'saveDiscoveryPreferences') {
+        if (!state.active) fail('Stinkrz Unleashed is required to change discovery filters', 403);
+        if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some(key => !['enabled','excluded_tags'].includes(key)) || typeof data.enabled !== 'boolean' || !Array.isArray(data.excluded_tags) || data.excluded_tags.length > 100 || data.excluded_tags.some(tag => typeof tag !== 'string' || tag.length > 80)) fail('Invalid discovery preferences', 400);
+        const tags = canonicalTags(data.excluded_tags);
+        if (tags.some(tag => !DISCOVERY_OPTIONS.includes(tag))) fail('Unknown discovery interest', 400);
+        const patch = { user_id: me.id, enabled: data.enabled, excluded_tags: tags };
+        if (state.preference) await entities.DiscoveryPreference.update(state.preference.id, patch);
+        else await entities.DiscoveryPreference.create(patch);
+        return respond({ result: discoveryResponse({ ...state, enabled: patch.enabled, excluded_tags: tags }) });
+      }
+      return respond({ result: discoveryResponse(state) });
+    }
+    if (action === 'discoveryList') {
+      if (entity !== 'ScentProfile') fail('Unsupported discovery entity', 400);
+      const [rows, state] = await Promise.all([readRows(entities, entity, me.email, {}, measure), discoveryState(entities, me)]);
+      return respond({ result: applyDiscovery(rows, me, state) });
+    }
     if (action === 'mapList') {
       if (entity !== 'ScentProfile') fail('Unsupported map entity', 400);
-      const ownerMapView = me.id === "69faa8a3ff7324c96aef6557" && me.role === "admin";
+      const ownerMapView = isOwnerAdmin(me);
       const now = Date.now();
-      const rows = await readRows(entities, entity, me.email, {}, measure);
-      const profiles = rows.filter(row => {
+      const [rows, state] = await Promise.all([readRows(entities, entity, me.email, {}, measure), discoveryState(entities, me)]);
+      const profiles = applyDiscovery(rows, me, state).filter(row => {
         if (row.user_email === me.email) return true;
         if (!Number.isFinite(row.location_lat) || !Number.isFinite(row.location_lng) || row.invisible_mode) return false;
         if (ownerMapView || row.show_online_status === false) return true;

@@ -9,7 +9,7 @@ const {handleRequest}=await import('data:text/javascript;base64,'+Buffer.from(co
 const ownerId='69faa8a3ff7324c96aef6557';
 const old={id:'old',user_email:'other',location_lat:45.12345,location_lng:-122.12345,last_active:'2020-01-01T00:00:00Z'};
 async function load(user,payload={}){
- const client={auth:{me:async()=>user},asServiceRole:{entities:{BlockedUser:{filter:async()=>[]},ScentProfile:{filter:async()=>[old,{...old,id:'hidden',invisible_mode:true},{...old,id:'active',last_active:new Date().toISOString()}]}}}};
+ const client={auth:{me:async()=>user},asServiceRole:{entities:{DiscoveryPreference:{filter:async()=>[]},PremiumEntitlement:{filter:async()=>[]},BlockedUser:{filter:async()=>[]},ScentProfile:{filter:async()=>[old,{...old,id:'hidden',invisible_mode:true},{...old,id:'active',last_active:new Date().toISOString()}]}}}};
  const response=await handleRequest(new Request('https://test.invalid',{method:'POST',body:JSON.stringify({entity:'ScentProfile',action:'mapList',...payload})}),()=>client);
  return {status:response.status,body:await response.json()};
 }

@@ -41,6 +41,8 @@ Deno.serve(async (req) => {
     const queries: [string, Record<string, unknown>][] = [
       ['ScentProfile', { user_email: email }],
       ['UserPreferences', { user_email: email }],
+      ['DiscoveryPreference', { user_id: user.id }],
+      ['PremiumEntitlement', { user_id: user.id }],
       ['PushToken', { user_email: email }],
       ['Referral', either('referrer_email', 'referred_email')],
       ['ChatMessage', either('sender_email', 'receiver_email')],
