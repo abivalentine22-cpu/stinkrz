@@ -170,7 +170,7 @@ export default function ScentBlock() {
       mapRef.current = result.map;
       markerFactoryRef.current = result.createMarker;
       result.map.on("dragstart", () => { mapMovedByUserRef.current = true; });
-      result.map.on("movestart", (/** @type {{originalEvent?: Event}} */ event) => { if (event.originalEvent) mapMovedByUserRef.current = true; });
+      result.map.on("movestart", event => { if ("originalEvent" in event && event.originalEvent) mapMovedByUserRef.current = true; });
       setMapError(null);
       setMapReady(true);
     }).catch(() => {
