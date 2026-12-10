@@ -8,7 +8,7 @@ const TAG_ALIASES = {
 
 /** @param {string[] | null | undefined} tags @returns {string[]} */
 export function normalizeInterestTags(tags) {
-  return [...new Set((tags || []).map(tag => TAG_ALIASES[tag] || tag))];
+  return [...new Set((tags || []).map(tag => Object.hasOwn(TAG_ALIASES, tag) ? TAG_ALIASES[tag] : tag))];
 }
 
 // Favorites take display precedence; never discard distinct or unfamiliar tags.

@@ -19,7 +19,7 @@ const SCENT_COLORS = {
 export default function ProfileModal({ profile, open, onClose, onMessage }) {
   if (!profile) return null;
 
-  const { fetishes, sexKinkTags } = profileInterestTags(profile);
+  const { fetishes } = profileInterestTags(profile);
   const intensityDots = Array.from({ length: 5 }, (_, i) => i < (profile.scent_intensity || 0));
 
   return (
