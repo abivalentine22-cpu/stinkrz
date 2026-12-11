@@ -84,7 +84,13 @@ export async function syncSubscription(entities, api, subscriptionId, expectedLi
     }, { $set: {
       ...state, stripe_subscription_id: sub.id,
       stripe_customer_id: objectId(sub.customer) || '',
-      last_stripe_event_id: eventId, billing_revision: revision + 1,
+      billing_revision: revision + 1,
+      ...(eventId ? {
+        last_stripe_event_id: eventId,
+        last_webhook_status: state.status,
+        last_webhook_expires_at: state.expires_at,
+        last_webhook_received_at: new Date().toISOString(),
+      } : {}),
     } });
     if (update?.success && update.updated === 1) return {
       access_active: state.status === 'active', expires_at: state.expires_at,

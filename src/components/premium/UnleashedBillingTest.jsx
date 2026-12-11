@@ -16,6 +16,7 @@ export default function UnleashedBillingTest() {
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
   const [webhook, setWebhook] = useState(null);
+  const [automaticAccess, setAutomaticAccess] = useState(null);
   const [copied, setCopied] = useState(false);
   const [reveal, setReveal] = useState(false);
   const session = new URLSearchParams(window.location.search).get("unleashed_test_session");
@@ -30,7 +31,10 @@ export default function UnleashedBillingTest() {
     setBusy(true);
     setError("");
     try {
-      if (action === "setupWebhook") {
+      if (action === "access") {
+        setAutomaticAccess(await invoke({ action, session_id: session }));
+        setBusy(false);
+      } else if (action === "setupWebhook") {
         setWebhook(await invoke({ action }));
         setBusy(false);
       } else if (action === "checkout") {
@@ -60,6 +64,11 @@ export default function UnleashedBillingTest() {
     {current?.access && !current.access.access_active && <p role="status" className="text-sm">Test access record is inactive.</p>}
     {current?.status === "canceled" && <p role="status" className="text-sm text-primary">Stripe confirmed the test subscription was canceled.</p>}
     {session && current && !current.verified && current.status !== "canceled" && <p role="status" className="text-sm">The test payment or active subscription has not been confirmed. You can check again.</p>}
+    {automaticAccess && <p role="status" className="text-sm">{automaticAccess.webhook_access_active
+      ? "Stripe notification confirmed: test access is active."
+      : automaticAccess.webhook_received
+        ? "Stripe notification confirmed: test access is inactive."
+        : "Waiting for a Stripe notification for this test checkout. Try checking again shortly."}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <details className="rounded-lg border border-border p-3 text-sm space-y-3">
       <summary className="cursor-pointer font-semibold">Set up automatic payment notifications</summary>
@@ -78,6 +87,7 @@ export default function UnleashedBillingTest() {
     <div className="flex flex-wrap gap-2">
       <Button type="button" disabled={busy || status.isPending || status.isError || current?.verified} onClick={() => run("checkout")}>{busy ? "Working…" : "Open test checkout"}</Button>
       {session && <Button type="button" variant="outline" disabled={busy} onClick={() => run("verify")}>Check test payment</Button>}
+      {session && <Button type="button" variant="outline" disabled={busy} onClick={() => run("access")}>Check automatic access</Button>}
       {session && current?.paid && current.status !== "canceled" && <Button type="button" variant="outline" disabled={busy} onClick={() => run("cancel")}>Cancel test subscription</Button>}
     </div>
   </div>;

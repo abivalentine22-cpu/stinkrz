@@ -62,6 +62,17 @@
     },
     "last_stripe_event_id": {
       "type": "string"
+    },
+    "last_webhook_status": {
+      "type": "string"
+    },
+    "last_webhook_expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_webhook_received_at": {
+      "type": "string",
+      "format": "date-time"
     }
   },
   "required": [

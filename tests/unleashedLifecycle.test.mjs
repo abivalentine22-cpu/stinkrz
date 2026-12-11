@@ -129,3 +129,17 @@ test('valid signed payment synchronization is acknowledged only after the access
   });
   assert.equal(r.status,200);assert.equal(f.writes,1);
 });
+test('webhook receipts survive manual verification and identify the state written by Stripe notifications', async () => {
+  const f=fixture();
+  await syncSubscription(f.entities,f.api,'sub_example',false,TEST_PRICE_ID,'evt_paid',now);
+  assert.equal(f.grant.last_webhook_status,'active');
+  assert.equal(f.grant.last_stripe_event_id,'evt_paid');
+  f.sub.status='canceled';
+  await syncSubscription(f.entities,f.api,'sub_example',false,TEST_PRICE_ID,'',now);
+  assert.equal(f.grant.status,'inactive');
+  assert.equal(f.grant.last_webhook_status,'active');
+  assert.equal(f.grant.last_stripe_event_id,'evt_paid');
+  await syncSubscription(f.entities,f.api,'sub_example',false,TEST_PRICE_ID,'evt_canceled',now);
+  assert.equal(f.grant.last_webhook_status,'inactive');
+  assert.equal(f.grant.last_stripe_event_id,'evt_canceled');
+});

@@ -21,7 +21,7 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
     if (me.id !== OWNER_ID || me.role !== 'admin') return reply({ error: 'Owner testing only.' }, 403);
     if (req.method !== 'POST') return reply({ error: 'Use POST.' }, 405);
     const input = await req.json().catch(() => null);
-    if (!input || !['status', 'checkout', 'verify', 'cancel', 'setupWebhook'].includes(input.action))
+    if (!input || !['status', 'checkout', 'verify', 'cancel', 'setupWebhook', 'access'].includes(input.action))
       return reply({ error: 'Invalid action.' }, 400);
     const key = options.key ?? Deno.env.get('STRIPE_TEST_SECRET_KEY');
     if (!key || !/^(sk|rk)_test_/.test(key))
@@ -88,6 +88,18 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
     }
     if (typeof input.session_id !== 'string' || !/^cs_test_[a-zA-Z0-9_]{1,240}$/.test(input.session_id))
       return reply({ error: 'Invalid test session.' }, 400);
+    if (input.action === 'access') {
+      const grants = await client.asServiceRole.entities.PremiumEntitlement.filter({
+        user_id: me.id, source: 'stripe_test', stripe_session_id: input.session_id,
+      }, '-updated_date', 1);
+      const grant = grants[0];
+      return reply({
+        test_mode: true,
+        webhook_received: !!grant?.last_stripe_event_id,
+        webhook_access_active: grant?.last_webhook_status === 'active' && Date.parse(grant.last_webhook_expires_at) > Date.now(),
+        webhook_status: grant?.last_webhook_status || 'waiting',
+      });
+    }
     phase = 'payment_verification';
     const session = await api('/checkout/sessions/' + encodeURIComponent(input.session_id), 'GET', { 'expand[0]': 'subscription' });
     if (session.id !== input.session_id || session.livemode !== false ||
