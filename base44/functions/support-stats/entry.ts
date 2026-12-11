@@ -1,3 +1,4 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 const SUPPORT_URL = "https://buy.stripe.com/aFa7sMdjY7Cddfue6qbwk00";
 const TZ = "America/Los_Angeles";
 export function monthRange(now = new Date()) {
@@ -48,10 +49,18 @@ export async function collectTotal(api,range) {
 }
 let cache=null;
 let pending=null;
-export async function handleRequest(req,options: {now?: Date; key?: string; api?: (path: string, params: Record<string, unknown>) => Promise<any>}={}) {
+export async function handleRequest(req,options: {clientFactory?: (req: Request) => any; now?: Date; key?: string; api?: (path: string, params: Record<string, unknown>) => Promise<any>}={}) {
+  const headers={"Cache-Control":"no-store"};
+  try {
+    const client=(options.clientFactory||createClientFromRequest)(req);
+    const me=await client.auth.me();
+    if(!me?.id)return Response.json({available:false},{status:401,headers});
+  } catch {
+    return Response.json({available:false},{status:401,headers});
+  }
+  if(!['GET','POST'].includes(req.method))return Response.json({available:false},{status:405,headers});
   const now=options.now||new Date();
   const key=options.key??Deno.env.get("STRIPE_SUPPORT_READ_KEY");
-  const headers={"Cache-Control":"no-store"};
   if(!key||!/^rk_live_/.test(key))return Response.json({available:false},{headers});
   const range=monthRange(now);
   try {
