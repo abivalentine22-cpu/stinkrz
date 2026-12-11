@@ -83,3 +83,40 @@ test('invalid input and provider failures return errors without revealing creden
   const r = await fixture({ failure: true }).call({ action: 'status' });
   assert.equal(r.status, 502); assert.equal(JSON.stringify(r.body).includes('sensitive'), false);
 });
+test('Stripe errors without a code preserve the reason and redact credential and contact values', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ error: { type: 'invalid_request_error', message: 'Set a business name at https://dashboard.stripe.com/settings for owner@example.com with sk_test_example.' } }, { status: 400 });
+  try {
+    const r = await handleRequest(new Request('https://test.invalid', { method: 'POST', body: JSON.stringify({ action: 'status' }) }), {
+      clientFactory: () => ({ auth: { me: async () => owner } }), key: 'sk_test_example', api: null,
+    });
+    const body = await r.json();
+    assert.equal(r.status, 502);
+    assert.match(body.error, /HTTP 400/);
+    assert.match(body.error, /business name/);
+    assert.equal(body.error.includes('owner@example.com'), false);
+    assert.equal(body.error.includes('sk_test_example'), false);
+    assert.equal(body.error.includes('https://dashboard'), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+test('real HTTP transport sends form-encoded checkout data with idempotency and no live keys', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), options });
+    return Response.json(calls.length === 1 ? price : { id: session.id, livemode: false, url: 'https://checkout.stripe.com/c/pay/test' });
+  };
+  try {
+    const r = await handleRequest(new Request('https://test.invalid', { method: 'POST', body: JSON.stringify({ action: 'checkout', attempt: 'transport-test-123456' }) }), {
+      clientFactory: () => ({ auth: { me: async () => owner } }), key: 'sk_test_example', api: null,
+    });
+    assert.equal(r.status, 200);
+    const call = calls[1];
+    assert.equal(call.options.method, 'POST');
+    assert.equal(call.options.headers['Content-Type'], 'application/x-www-form-urlencoded');
+    const form = new URLSearchParams(call.options.body);
+    assert.equal(form.get('line_items[0][price]'), price.id);
+    assert.equal(form.get('mode'), 'subscription');
+    assert.match(call.options.headers['Idempotency-Key'], /transport-test/);
+  } finally { globalThis.fetch = originalFetch; }
+});
