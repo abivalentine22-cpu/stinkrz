@@ -15,6 +15,9 @@ export default function UnleashedBillingTest() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [webhook, setWebhook] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [reveal, setReveal] = useState(false);
   const session = new URLSearchParams(window.location.search).get("unleashed_test_session");
   const cancelled = new URLSearchParams(window.location.search).has("unleashed_test_cancelled");
   const status = useQuery({
@@ -27,7 +30,10 @@ export default function UnleashedBillingTest() {
     setBusy(true);
     setError("");
     try {
-      if (action === "checkout") {
+      if (action === "setupWebhook") {
+        setWebhook(await invoke({ action }));
+        setBusy(false);
+      } else if (action === "checkout") {
         if (!attempt.current) attempt.current = createCheckoutAttempt();
         const data = await invoke({ action, attempt: attempt.current });
         const url = new URL(data.url);
@@ -55,6 +61,20 @@ export default function UnleashedBillingTest() {
     {current?.status === "canceled" && <p role="status" className="text-sm text-primary">Stripe confirmed the test subscription was canceled.</p>}
     {session && current && !current.verified && current.status !== "canceled" && <p role="status" className="text-sm">The test payment or active subscription has not been confirmed. You can check again.</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <details className="rounded-lg border border-border p-3 text-sm space-y-3">
+      <summary className="cursor-pointer font-semibold">Set up automatic payment notifications</summary>
+      <p className="text-xs text-muted-foreground mt-3">Register the Stripe test webhook, then save its signing secret in Base44. Public subscriptions remain unavailable.</p>
+      <Button type="button" variant="outline" disabled={busy || !!webhook} onClick={() => run("setupWebhook")}>Set up test webhook</Button>
+      {webhook?.signing_secret && <div className="space-y-2">
+        <p className="text-xs">Copy this value into Base44 Dashboard → Secrets as <strong>STRIPE_TEST_WEBHOOK_SECRET</strong>. Keep it private; do not send it in chat.</p>
+        <input className="w-full rounded border border-border bg-background p-2" aria-label="Test webhook signing secret" type={reveal ? "text" : "password"} readOnly value={webhook.signing_secret} autoComplete="off" />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(webhook.signing_secret); setCopied(true); } catch { setReveal(true); } }}>{copied ? "Copied" : "Copy signing secret"}</Button>
+          <Button type="button" variant="outline" onClick={() => setReveal(!reveal)}>{reveal ? "Hide" : "Reveal"}</Button>
+        </div>
+      </div>}
+      {webhook?.endpoint_exists && <p className="text-xs">The test webhook already exists. In your Stripe test environment, open Workbench → Webhooks, select the Stinkrz endpoint, and copy its signing secret into Base44 Secrets as STRIPE_TEST_WEBHOOK_SECRET.</p>}
+    </details>
     <div className="flex flex-wrap gap-2">
       <Button type="button" disabled={busy || status.isPending || status.isError || current?.verified} onClick={() => run("checkout")}>{busy ? "Working…" : "Open test checkout"}</Button>
       {session && <Button type="button" variant="outline" disabled={busy} onClick={() => run("verify")}>Check test payment</Button>}
