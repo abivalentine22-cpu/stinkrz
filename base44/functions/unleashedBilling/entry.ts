@@ -36,7 +36,7 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
     if(!me?.id||!me?.email)return reply({error:'Please sign in to manage Unleashed.'},401);
     if(req.method!=='POST')return reply({error:'Use POST.'},405);
     const input=await req.json().catch(()=>null);
-    if(!input||!['status','checkout','verify','portal','prepareLive'].includes(input.action) ||
+    if(!input||!['status','checkout','verify','portal','prepareLive','refresh'].includes(input.action) ||
       Object.keys(input).some(key=>!['action','attempt','session_id'].includes(key)))
       return reply({error:'Invalid billing request.'},400);
     const owner=me.id===BILLING_OWNER_ID&&me.role==='admin';
@@ -57,6 +57,13 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
       price.recurring?.interval!=='month'||price.recurring?.interval_count!==1)
       return reply({error:'The $5.99 monthly membership price could not be verified.'},503);
     }
+    if(input.action==='refresh') {
+      const subscriptions=[...new Set(grants.filter(grant=>grant.stripe_subscription_id&&!['canceled','incomplete_expired'].includes(grant.stripe_status)).map(grant=>grant.stripe_subscription_id))];
+      if(subscriptions.length>5)return reply({error:'Please contact Stinkrz support to refresh this billing history.'},409);
+      for(const subscriptionId of subscriptions)await syncSubscription(entities,api,subscriptionId,true,LIVE_PRICE_ID);
+      grants=await ownGrants(entities,me.id);
+      return reply(safeStatus(grants,owner,enabled,privateTest));
+    }
     if(input.action==='prepareLive') {
       await ensurePortalConfiguration(api);
       const webhook=await ensureWebhook(api,webhookUrl(req,'unleashedLiveWebhook'),true);
@@ -69,7 +76,7 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
       assertCustomer(customer,me);
       const configuration=await ensurePortalConfiguration(api);
       const portal=await api('/billing_portal/sessions','POST',{
-        customer:customer.id,configuration,return_url:BILLING_RETURN_URL+'#discovery-filters',
+        customer:customer.id,configuration,return_url:BILLING_RETURN_URL+'?unleashed_return=1#discovery-filters',
       });
       if(portal.customer!==customer.id||portal.livemode===false||typeof portal.url!=='string'||new URL(portal.url).origin!=='https://billing.stripe.com')
         throw new Error('Unexpected subscription management URL');

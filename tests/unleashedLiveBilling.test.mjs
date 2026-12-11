@@ -154,3 +154,10 @@ test('temporary live checkout is limited to the server-selected account and cann
  const forged=fixture({liveEnabled:false});
  assert.equal((await forged.call({action:'checkout',attempt:'private-live-test-12345',privateUserIds:['member']})).status,400);
 });
+test('membership refresh reconciles only the signed-in account and works while purchases are closed',async()=>{
+ const f=fixture({grants:[grant],liveEnabled:false,subPatch:{cancel_at_period_end:true}});
+ const r=await f.call({action:'refresh'});
+ assert.equal(r.status,200);assert.equal(r.body.cancel_at_period_end,true);assert.equal(r.body.active,true);
+ assert.equal(f.calls.some(c=>c.path.startsWith('/prices/')),false);
+ assert.equal(f.calls.filter(c=>c.path.startsWith('/subscriptions/')).every(c=>c.path==='/subscriptions/sub_member'),true);
+});

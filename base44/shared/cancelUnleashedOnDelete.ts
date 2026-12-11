@@ -54,7 +54,7 @@ export async function cancelUnleashedOnDelete(grants,user,api) {
     } else if(session.status!=='expired')throw new Error('Unknown checkout state');
   }
   for(const subId of subscriptions) {
-    if(!/^sub_[a-zA-Z0-9]+$/.test(subId))throw new Error('Invalid subscription');
+    if(typeof subId!=='string'||!/^sub_[a-zA-Z0-9]+$/.test(subId))throw new Error('Invalid subscription');
     const sub=await api('/subscriptions/'+subId);
     if(sub.id!==subId||!ownedMeta(sub,user)||sub.metadata?.plan!=='unleashed')throw new Error('Subscription mismatch');
     if(['canceled','incomplete_expired'].includes(sub.status))continue;

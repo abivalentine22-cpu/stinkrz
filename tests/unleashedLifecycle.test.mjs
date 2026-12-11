@@ -143,3 +143,10 @@ test('webhook receipts survive manual verification and identify the state writte
   assert.equal(f.grant.last_webhook_status,'inactive');
   assert.equal(f.grant.last_stripe_event_id,'evt_canceled');
 });
+test('scheduled cancellation timestamps cap access and are displayed as ending rather than renewing',()=>{
+ const cancelAt=baseSub.items.data[0].current_period_end-3600;
+ const state=paidSubscriptionState({...baseSub,cancel_at_period_end:false,cancel_at:cancelAt},now);
+ assert.equal(state.cancel_at_period_end,true);
+ assert.equal(Date.parse(state.expires_at),cancelAt*1000);
+ assert.equal(paidSubscriptionState({...baseSub,cancel_at:cancelAt},(cancelAt+1)*1000).status,'inactive');
+});

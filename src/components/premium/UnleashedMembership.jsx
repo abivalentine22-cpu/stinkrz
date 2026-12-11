@@ -21,17 +21,24 @@ export default function UnleashedMembership() {
   const [reveal,setReveal]=useState(false);
   const session=new URLSearchParams(window.location.search).get("unleashed_session");
   const cancelled=new URLSearchParams(window.location.search).has("unleashed_cancelled");
+  const portalReturn=new URLSearchParams(window.location.search).has("unleashed_return");
+  const billingKey=["unleashed-membership",user?.id,session,portalReturn];
   const billing=useQuery({
-    queryKey:["unleashed-membership",user?.id,session],enabled:!!user?.id,
-    queryFn:()=>invoke(session?{action:"verify",session_id:session}:{action:"status"}),
+    queryKey:billingKey,enabled:!!user?.id,
+    queryFn:()=>invoke(session?{action:"verify",session_id:session}:{action:portalReturn?"refresh":"status"}),
     staleTime:30000,retry:false,refetchOnWindowFocus:false,
   });
   useEffect(()=>{
-    if(billing.data?.payment_verified)queryClient.invalidateQueries({queryKey:["discovery-preferences",user?.id]});
-  },[billing.data?.payment_verified,queryClient,user?.id]);
+    if(billing.data?.payment_verified||(portalReturn&&billing.data?.active!==undefined))queryClient.invalidateQueries({queryKey:["discovery-preferences",user?.id]});
+  },[billing.data?.payment_verified,billing.data?.active,portalReturn,queryClient,user?.id]);
   const run=async(action)=>{
     setBusy(true);setError("");
     try {
+      if(action==="refresh") {
+        queryClient.setQueryData(billingKey,await invoke({action}));
+        queryClient.invalidateQueries({queryKey:["discovery-preferences",user?.id]});
+        setBusy(false);return;
+      }
       if(action==="prepareLive") {
         setSetup(await invoke({action}));setBusy(false);return;
       }
@@ -56,7 +63,10 @@ export default function UnleashedMembership() {
     {cancelled&&!session&&<p className="text-sm">Checkout was closed without starting a membership.</p>}
     <div className="flex flex-wrap gap-2">
       {!data?.active&&data?.checkout_available&&<Button disabled={busy} onClick={()=>run("checkout")}>{busy?"Opening…":"Subscribe — $5.99/month"}</Button>}
-      {data?.can_manage&&<Button variant="outline" disabled={busy} onClick={()=>run("portal")}>Manage subscription</Button>}
+      {data?.can_manage&&<>
+        <Button variant="outline" disabled={busy} onClick={()=>run("portal")}>Manage subscription</Button>
+        <Button variant="outline" disabled={busy} onClick={()=>run("refresh")}>Refresh membership</Button>
+      </>}
     </div>
     {data?.is_owner&&<details className="text-sm border-t border-border pt-3 space-y-3">
       <summary className="cursor-pointer font-semibold">Owner: prepare live billing</summary>

@@ -46,7 +46,9 @@ function validateSubscription(sub, grant, expectedLive, priceId) {
 
 export function paidSubscriptionState(sub, now = Date.now()) {
   const item = sub.items?.data?.[0];
-  const end = Number(item?.current_period_end ?? sub.current_period_end);
+  const periodEnd = Number(item?.current_period_end ?? sub.current_period_end);
+  const cancelAt = Number(sub.cancel_at);
+  const end = Number.isFinite(cancelAt) && cancelAt > 0 ? Math.min(periodEnd, cancelAt) : periodEnd;
   const invoice = sub.latest_invoice;
   const invoiceSub = objectId(invoice?.subscription) || objectId(invoice?.parent?.subscription_details?.subscription);
   const paid = invoice && typeof invoice === 'object' && invoice.livemode === sub.livemode &&
@@ -57,7 +59,7 @@ export function paidSubscriptionState(sub, now = Date.now()) {
     status: active ? 'active' : 'inactive',
     expires_at: Number.isFinite(end) && end > 0 ? new Date(end * 1000).toISOString() : epoch,
     stripe_status: typeof sub.status === 'string' ? sub.status : 'unknown',
-    cancel_at_period_end: sub.cancel_at_period_end === true,
+    cancel_at_period_end: sub.cancel_at_period_end === true || (Number.isFinite(cancelAt) && cancelAt > 0 && cancelAt <= periodEnd),
   };
 }
 
