@@ -6,5 +6,5 @@ export const BILLING_RETURN_URL = 'https://stinkrz.com/settings';
 export const BILLING_OWNER_ID = '69faa8a3ff7324c96aef6557';
 
 // Temporary private live testing never enables purchases for other members.
-export const LIVE_TEST_USER_IDS = [];
+export const LIVE_TEST_USER_IDS = ['6ac94a56ffd02e8a8164e065'];
 export const LIVE_TEST_UNTIL = '2026-12-13T08:00:00Z';
