@@ -17,8 +17,8 @@ const sub={id:'sub_member',livemode:true,status:'active',customer:'cus_member',m
  latest_invoice:{livemode:true,status:'paid',currency:'usd',amount_paid:599,parent:{subscription_details:{subscription:'sub_member'}}}};
 const session={id:'cs_live_paid',livemode:true,status:'complete',payment_status:'paid',mode:'subscription',client_reference_id:member.id,
  metadata:{app_id:app,user_id:member.id,plan:'unleashed',entitlement_id:grant.id},subscription:sub};
-function fixture({user=member,grants=[],liveEnabled=true,webhookReady=true,key='sk_live_unitOnly',pricePatch={},customerPatch={},sessionPatch={},subPatch={},privateUserIds=[],privateUntil='2099-01-01T00:00:00Z'}={}) {
- const rows=structuredClone(grants),calls=[],writes=[],reads=[];
+function fixture({user=member,grants=[],liveEnabled=true,webhookReady=true,key='sk_live_unitOnly',pricePatch={},customerPatch={},sessionPatch={},subPatch={},enforceIdempotency=false,recoveredSessions=[],privateUserIds=[],privateUntil='2099-01-01T00:00:00Z'}={}) {
+ const rows=structuredClone(grants),calls=[],writes=[],reads=[],providerSessions=new Map();
  const matches=(row,q)=>Object.entries(q).every(([k,v])=>typeof v==='object'&&v!==null?'$exists'in v?(row[k]!==undefined)===v.$exists:false:row[k]===v);
  const entity={
   filter:async(q,sort,limit=100,skip=0)=>{reads.push(q);return rows.filter(row=>matches(row,q)).slice(skip,skip+limit).map(row=>({...row}))},
@@ -32,7 +32,14 @@ function fixture({user=member,grants=[],liveEnabled=true,webhookReady=true,key='
   if(path==='/customers')return {...customer,metadata:{app_id:app,user_id:user.id},...customerPatch};
   if(path.startsWith('/customers/'))return {...customer,...customerPatch};
   if(path.startsWith('/subscriptions/'))return {...structuredClone(sub),...subPatch};
-  if(path==='/checkout/sessions')return {id:'cs_live_created',livemode:true,url:'https://checkout.stripe.com/c/pay/cs_live_created'};
+  if(path==='/checkout/sessions') {
+   if(method==='GET')return {data:recoveredSessions,has_more:false};
+   if(enforceIdempotency&&providerSessions.has(idempotency)) {
+    if(providerSessions.get(idempotency)!==JSON.stringify(values))throw Object.assign(new Error('conflict'),{providerType:'idempotency_error'});
+   }
+   providerSessions.set(idempotency,JSON.stringify(values));
+   return {id:'cs_live_created',livemode:true,url:'https://checkout.stripe.com/c/pay/cs_live_created'};
+  }
   if(path.startsWith('/checkout/sessions/'))return {...structuredClone(session),...sessionPatch};
   if(path==='/billing_portal/configurations')return method==='GET'?{data:[]}:{id:'bpc_config',livemode:true};
   if(path==='/billing_portal/sessions')return {customer:values.customer,livemode:true,url:'https://billing.stripe.com/p/session/live_test'};
@@ -169,4 +176,48 @@ test('public launch makes checkout available to regular members without enabling
  assert.equal((await f.call({action:'prepareLive'})).status,403);
  const config=await readFile('base44/shared/unleashedLiveConfig.ts','utf8');
  assert.match(config,/LIVE_TEST_USER_IDS = \[\]/);
+});
+
+test('concurrent attempts in different tabs share one provider idempotency key',async()=>{
+ const f=fixture({enforceIdempotency:true});
+ const results=await Promise.all([
+  f.call({action:'checkout',attempt:'first-attempt-123456'}),
+  f.call({action:'checkout',attempt:'second-attempt-123456'}),
+ ]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ const requests=f.calls.filter(c=>c.path==='/checkout/sessions'&&c.method==='POST');
+ assert.equal(requests.length,2);assert.equal(requests[0].idempotency,requests[1].idempotency);
+ assert.ok(!requests[0].idempotency.includes(member.id));
+ assert.match(results.find(r=>r.status===409).body.error,/already opening/);
+});
+test('incomplete subscriptions resume their owned open checkout without a second purchase',async()=>{
+ const f=fixture({grants:[{...grant,status:'inactive'}],subPatch:{status:'incomplete'},sessionPatch:{status:'open',url:'https://checkout.stripe.com/c/pay/cs_live_paid'}});
+ assert.equal((await f.call({action:'checkout',attempt:'another-attempt-12345'})).status,200);
+ assert.equal(f.calls.some(c=>c.method==='POST'),false);
+});
+test('old expired subscriptions do not count as concurrent memberships',async()=>{
+ const grants=Array.from({length:6},(_,i)=>({...grant,id:'expired'+i,stripe_subscription_id:'sub_old'+i,stripe_session_id:undefined,stripe_status:'incomplete_expired',status:'inactive'}));
+ const f=fixture({grants});
+ assert.equal((await f.call({action:'checkout',attempt:'another-attempt-12345'})).status,200);
+ assert.equal(f.calls.some(c=>c.path.startsWith('/subscriptions/')),false);
+});
+test('completed checkout is reconciled before allowing another purchase',async()=>{
+ const f=fixture({grants:[{...grant,status:'inactive',stripe_subscription_id:undefined}]});
+ const r=await f.call({action:'checkout',attempt:'another-attempt-12345'});
+ assert.equal(r.status,409);assert.equal(f.rows[0].status,'active');
+ assert.equal(f.calls.some(c=>c.path==='/checkout/sessions'&&c.method==='POST'),false);
+});
+test('lost checkout creation response is recovered from owned provider metadata',async()=>{
+ const pending={...grant,status:'inactive',stripe_subscription_id:undefined,stripe_session_id:undefined};
+ const recovered={...session,customer:'cus_member',status:'open',subscription:null,url:'https://checkout.stripe.com/c/pay/cs_live_paid'};
+ const f=fixture({grants:[pending],recoveredSessions:[recovered],sessionPatch:recovered});
+ const r=await f.call({action:'checkout',attempt:'another-attempt-12345'});
+ assert.equal(r.status,200);assert.equal(f.rows[0].stripe_session_id,session.id);
+ assert.equal(f.calls.some(c=>c.method==='POST'),false);
+});
+test('recovery ignores sessions belonging to another account',async()=>{
+ const pending={...grant,status:'inactive',stripe_subscription_id:undefined,stripe_session_id:undefined};
+ const f=fixture({grants:[pending],recoveredSessions:[{...session,customer:'cus_member',client_reference_id:'victim'}]});
+ assert.equal((await f.call({action:'checkout',attempt:'another-attempt-12345'})).status,200);
+ assert.equal(f.calls.filter(c=>c.path==='/checkout/sessions'&&c.method==='POST').length,1);
 });

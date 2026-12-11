@@ -98,6 +98,24 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
       return reply({...safeStatus(grants,owner,enabled,privateTest),payment_verified:access.access_active===true});
     }
     if(typeof input.attempt!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(input.attempt))return reply({error:'Invalid checkout attempt.'},400);
+    // Recover a provider session if its creation succeeded but the local response was lost.
+    const unbound=grants.filter(grant=>grant.stripe_customer_id&&!grant.stripe_session_id&&!grant.stripe_subscription_id);
+    const customers=[...new Set(unbound.map(grant=>grant.stripe_customer_id))];
+    if(customers.length>5)return reply({error:'Please contact billing support to recover this checkout.'},409);
+    for(const customerId of customers) {
+      const customer=await api('/customers/'+customerId);
+      assertCustomer(customer,me);
+      const sessions=await api('/checkout/sessions','GET',{customer:customerId,limit:100});
+      if(!Array.isArray(sessions.data)||sessions.has_more)throw new Error('Checkout history requires support');
+      for(const session of sessions.data) {
+        const binding=unbound.find(grant=>grant.id===session.metadata?.entitlement_id&&grant.stripe_customer_id===customerId);
+        if(!binding||session.livemode!==true||idOf(session.customer)!==customerId||session.mode!=='subscription'||
+          session.client_reference_id!==me.id||session.metadata?.app_id!==BILLING_APP_ID||
+          session.metadata?.user_id!==me.id||session.metadata?.plan!=='unleashed'||!/^cs_live_[a-zA-Z0-9_]+$/.test(session.id))continue;
+        await entities.PremiumEntitlement.update(binding.id,{stripe_session_id:session.id});
+        binding.stripe_session_id=session.id;
+      }
+    }
     // One provider checkout per billing cycle, including concurrent browser tabs.
     const terminal = new Set(['canceled','incomplete_expired']);
     const ordered = [...grants].sort((a,b)=>(Date.parse(b.created_date)||0)-(Date.parse(a.created_date)||0));
