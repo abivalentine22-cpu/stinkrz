@@ -73,3 +73,12 @@ test('closing a reaction subscription prevents further paging and events from an
  stop();finish({data:{result:{rows:[{id:'late',message_id:'m0'}],nextSkip:1000}}});
  await new Promise(r=>setTimeout(r,0));assert.equal(calls,1);assert.equal(events.length,0);globalThis.document=original;
 });
+
+test('large conversations split into bounded subscriptions and release all timers when closed',async()=>{
+ const original=globalThis.document;const handlers=new Set();const calls=[];
+ globalThis.document={visibilityState:'visible',addEventListener(_,fn){handlers.add(fn);},removeEventListener(_,fn){handlers.delete(fn);}};
+ const client=secureClient({entities:{},functions:{invoke:async(_name,payload)=>{calls.push(payload);return{data:{result:{rows:[],nextSkip:null}}};}}});
+ const stop=client.entities.MessageReaction.subscribeForMessages(Array.from({length:501},(_,i)=>'m'+i),()=>{});
+ try{await new Promise(r=>setTimeout(r,0));assert.deepEqual(calls.map(c=>c.ids.length),[500,1]);assert.equal(handlers.size,2);}
+ finally{stop();assert.equal(handlers.size,0);globalThis.document=original;}
+});
