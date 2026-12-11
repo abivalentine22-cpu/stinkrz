@@ -188,6 +188,36 @@
     "send_read_receipts": {
       "type": "boolean",
       "default": true
+    },
+    "interest_roles": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "giving",
+              "receiving",
+              "both"
+            ]
+          }
+        },
+        "required": [
+          "tag",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Optional Unleashed interest roles; displayed only while premium access is active"
+    },
+    "interest_roles_user_id": {
+      "type": "string",
+      "description": "Server-assigned identity used to verify premium access; never accepted from the browser"
     }
   },
   "required": [

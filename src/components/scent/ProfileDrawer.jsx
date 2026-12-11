@@ -1,4 +1,4 @@
-import { profileInterestTags } from "@/lib/interestTags";
+import { profileInterestTags, interestLabel } from "@/lib/interestTags";
 import React, { useState, useEffect, useMemo } from "react";
 import ProfilePhotoZoom from "./ProfilePhotoZoom";
 import { scentIntensity } from "@/lib/scentIntensity";
@@ -264,7 +264,7 @@ export default function ProfileDrawer({ profile, open, onClose, onMessage, onRep
                         padding: "3px 10px", borderRadius: "9999px",
                         background: "rgba(248,113,113,0.1)", color: "#f87171",
                         border: "1px solid rgba(248,113,113,0.2)",
-                      }}>{fetish}</span>
+                      }}>{interestLabel(fetish, profile)}</span>
                     ))}
                   </div>
                 </div>
@@ -280,7 +280,7 @@ export default function ProfileDrawer({ profile, open, onClose, onMessage, onRep
                         padding: "3px 10px", borderRadius: "9999px",
                         background: "rgba(167,139,250,0.1)", color: "#a78bfa",
                         border: "1px solid rgba(167,139,250,0.2)",
-                      }}>{tag}</span>
+                      }}>{interestLabel(tag, profile)}</span>
                     ))}
                   </div>
                 </div>

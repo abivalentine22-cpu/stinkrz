@@ -7,7 +7,7 @@ const OWNERS = {
   MessageReaction: 'user_email', Notification: 'user_email', BlockedUser: 'blocker_email',
 };
 const FIELDS = {
-  ScentProfile: ['user_email','display_name','age','bio','avatar_url','photo_gallery','gender','sexuality','scent_category','scent_intensity','vibe_badges','fetishes','sex_kink_tags','sexual_health','shower_frequency','last_showered','looking_for','travel_mode','scent_preferences','location_lat','location_lng','fuzzy_location','invisible_mode','is_online','last_active','last_viewers_check','onboarding_complete','show_online_status','send_read_receipts'],
+  ScentProfile: ['user_email','display_name','age','bio','avatar_url','photo_gallery','gender','sexuality','scent_category','scent_intensity','vibe_badges','fetishes','sex_kink_tags','interest_roles','sexual_health','shower_frequency','last_showered','looking_for','travel_mode','scent_preferences','location_lat','location_lng','fuzzy_location','invisible_mode','is_online','last_active','last_viewers_check','onboarding_complete','show_online_status','send_read_receipts'],
   StatusPost: ['user_email','display_name','avatar_url','content','vibe_tag','scent_category','expires_at'],
   Favorite: ['from_email','to_email'], ProfileView: ['viewer_email','viewed_email'],
   TypingIndicator: ['user_email','conversation_partner','display_name','expires_at'],
@@ -25,10 +25,48 @@ const participant = (email) => ({ $or: [{ sender_email: email }, { receiver_emai
 const snap = (n) => Math.round(n * 100) / 100;
 
 // Owner preview is server-only until Unleashed billing is launched.
-const isOwnerAdmin = me => me?.id === "69faa8a3ff7324c96aef6557" && me?.role === "admin";
+const OWNER_ACCOUNT_ID = "69faa8a3ff7324c96aef6557";
+const isOwnerAdmin = me => me?.id === OWNER_ACCOUNT_ID && me?.role === "admin";
 const DISCOVERY_OPTIONS = ["ABDL", "Armpit Worship", "BDSM", "Body Hair", "Body Sweat", "Bondage", "Bottom", "Butt Plugs", "Chastity", "Choking", "Cuck", "Daddy", "Dominant", "Double Penetration", "Edge Play", "Edging", "Exhibitionism", "Farts", "Feet", "Fisting", "Furry", "Gags", "Gear", "Group Play", "Handler", "Hole Stretching", "Impact Play", "Kinky", "Latex", "Leather", "Massage", "Musk", "Oral", "Pet Play", "Photo & Video", "Pits", "Praise", "Public Play", "Pup", "Puppy Play", "Rimming", "Roleplay", "Rope", "Rubber", "Scat", "Sensory Play", "Servicing", "Shoes / Sneakers", "Side", "Sloppy Kissing", "Sneakers", "Socks", "Spanking", "Spit", "Submissive", "Switch", "Taking Orders", "Throat Training", "Top", "Underwear", "Uniforms", "Vanilla", "Vers", "Voyeurism", "Water Sports", "Wax Play", "Worn Clothes", "Worn Underwear", "Wrestling"];
 const DISCOVERY_ALIASES = { "Hairy Body": "Body Hair", Dom: "Dominant", Sub: "Submissive", Sweat: "Body Sweat" };
 const canonicalTags = tags => [...new Set((Array.isArray(tags) ? tags : []).filter(tag => typeof tag === 'string').map(tag => Object.hasOwn(DISCOVERY_ALIASES, tag) ? DISCOVERY_ALIASES[tag] : tag))];
+const INTEREST_ROLE_TAGS = ["Armpit Worship", "Body Sweat", "Bondage", "Butt Plugs", "Choking", "Edging", "Feet", "Fisting", "Gags", "Hole Stretching", "Impact Play", "Massage", "Oral", "Praise", "Rimming", "Sensory Play", "Servicing", "Spanking", "Spit", "Throat Training", "Water Sports", "Wax Play"];
+const activeEntitlement = grant => grant?.plan === 'unleashed' && grant.status === 'active' && Date.parse(grant.expires_at) > Date.now();
+function cleanInterestRoles(value, selected) {
+  if (!Array.isArray(value) || value.length > 40) fail('Invalid interest roles', 400);
+  const tags = new Set(canonicalTags(selected));
+  const roles = new Map();
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !['tag','role'].includes(key)) || typeof item.tag !== 'string' || !['giving','receiving','both'].includes(item.role)) fail('Invalid interest role', 400);
+    const tag = canonicalTags([item.tag])[0];
+    if (!INTEREST_ROLE_TAGS.includes(tag) || !tags.has(tag) || roles.has(tag)) fail('Choose a role only for a selected, applicable interest', 400);
+    roles.set(tag, item.role);
+  }
+  return [...roles].map(([tag, role]) => ({ tag, role }));
+}
+async function withInterestRoles(entities, rows, viewer) {
+  const userIds = [...new Set(rows.filter(row => Array.isArray(row.interest_roles) && row.interest_roles.length && row.interest_roles_user_id).map(row => row.interest_roles_user_id))];
+  const grants = userIds.length ? await all(entities.PremiumEntitlement, { user_id: { $in: userIds } }, '-updated_date') : [];
+  const latest = new Map();
+  for (const grant of grants) if (!latest.has(grant.user_id)) latest.set(grant.user_id, grant);
+  let ownerPreview = isOwnerAdmin(viewer);
+  if (userIds.includes(OWNER_ACCOUNT_ID) && !ownerPreview) {
+    const owners = await entities.User.filter({ id: OWNER_ACCOUNT_ID }, undefined, 1);
+    ownerPreview = isOwnerAdmin(owners[0]);
+  }
+  return rows.map(row => {
+    const safe = { ...row };
+    const rolesUser = row.interest_roles_user_id;
+    const active = !!rolesUser && (activeEntitlement(latest.get(rolesUser)) || (rolesUser === OWNER_ACCOUNT_ID && ownerPreview));
+    delete safe.interest_roles_user_id;
+    safe.interest_roles_active = active;
+    if (row.user_email !== viewer?.email) {
+      const selected = new Set(canonicalTags([...(row.fetishes || []), ...(row.sex_kink_tags || [])]));
+      safe.interest_roles = active && Array.isArray(row.interest_roles) ? row.interest_roles.filter(item => item && INTEREST_ROLE_TAGS.includes(item.tag) && selected.has(item.tag) && ['giving','receiving','both'].includes(item.role)) : [];
+    }
+    return safe;
+  });
+}
 async function discoveryState(entities, me) {
   if (!me.id) fail('Sign in again to load discovery preferences', 401);
   const [preferences, entitlements] = await Promise.all([
@@ -37,7 +75,7 @@ async function discoveryState(entities, me) {
   ]);
   const entitlement = entitlements[0];
   const preview = isOwnerAdmin(me);
-  const active = preview || (entitlement?.user_id === me.id && entitlement.plan === 'unleashed' && entitlement.status === 'active' && Date.parse(entitlement.expires_at) > Date.now());
+  const active = preview || (entitlement?.user_id === me.id && activeEntitlement(entitlement));
   const preference = preferences[0]?.user_id === me.id ? preferences[0] : null;
   return { active, preview, enabled: preference?.enabled === true, excluded_tags: canonicalTags(preference?.excluded_tags), preference };
 }
@@ -47,7 +85,7 @@ function applyDiscovery(rows, me, state) {
   return rows.filter(row => row.user_email === me.email || !canonicalTags([...(row.fetishes || []), ...(row.sex_kink_tags || [])]).some(tag => excluded.has(tag)));
 }
 function discoveryResponse(state) {
-  return { active: state.active, preview: state.preview, enabled: state.enabled, excluded_tags: state.excluded_tags, available_tags: DISCOVERY_OPTIONS };
+  return { active: state.active, preview: state.preview, enabled: state.enabled, excluded_tags: state.excluded_tags, available_tags: DISCOVERY_OPTIONS, role_tags: INTEREST_ROLE_TAGS };
 }
 
 
@@ -81,7 +119,7 @@ function sanitizeProfile(row, email) {
   }
   return publicRow;
 }
-async function readRows(entities, entity, email, query, measure = (_stage, work) => work(), pagination = null) {
+async function readRows(entities, entity, email, query, measure = (_stage, work) => work(), pagination = null, viewer = null) {
   // Read permissions and records concurrently; filter only after both finish.
   const blocksPromise = measure("permissions", () => all(entities.BlockedUser, { $or: [{ blocker_email: email }, { blocked_email: email }] }));
   let hidden;
@@ -126,14 +164,16 @@ async function readRows(entities, entity, email, query, measure = (_stage, work)
   }
   const [blocks, rows] = await Promise.all([blocksPromise, measure("records", () => all(entities[entity], storageQuery))]);
   hidden = new Set(blocks.map(b => b.blocker_email === email ? b.blocked_email : b.blocker_email));
-  return measure("filter", () => rows.filter(row => {
+  const visible = measure("filter", () => rows.filter(row => {
     if (entity === 'BlockedUser') return true;
     const emails = ['user_email','sender_email','receiver_email','from_email','to_email','viewer_email','viewed_email','conversation_partner','actor_email'];
     if (emails.some(key => hidden.has(row[key]))) return false;
     if (entity === 'ScentProfile' && row.user_email !== email && row.invisible_mode) return false;
     if (entity === 'TypingIndicator' && Date.parse(row.expires_at) <= Date.now()) return false;
     return true;
-  }).map(row => {
+  }));
+  const prepared = entity === 'ScentProfile' ? await withInterestRoles(entities, visible, viewer) : visible;
+  return prepared.map(row => {
     if (entity === 'ScentProfile') return sanitizeProfile(row, email);
     if (entity === 'ChatMessage') {
       const safe = { ...row, has_private_media: !!row.media_uri, legacy_media_unavailable: !!row.media_url && !row.media_uri };
@@ -142,7 +182,7 @@ async function readRows(entities, entity, email, query, measure = (_stage, work)
       return safe;
     }
     return row;
-  }));
+  });
 }
 export async function handleRequest(req, makeClient = createClientFromRequest) {
   const started = Date.now();
@@ -187,14 +227,14 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
     }
     if (action === 'discoveryList') {
       if (entity !== 'ScentProfile') fail('Unsupported discovery entity', 400);
-      const [rows, state] = await Promise.all([readRows(entities, entity, me.email, {}, measure), discoveryState(entities, me)]);
+      const [rows, state] = await Promise.all([readRows(entities, entity, me.email, {}, measure, null, me), discoveryState(entities, me)]);
       return respond({ result: applyDiscovery(rows, me, state) });
     }
     if (action === 'mapList') {
       if (entity !== 'ScentProfile') fail('Unsupported map entity', 400);
       const ownerMapView = isOwnerAdmin(me);
       const now = Date.now();
-      const [rows, state] = await Promise.all([readRows(entities, entity, me.email, {}, measure), discoveryState(entities, me)]);
+      const [rows, state] = await Promise.all([readRows(entities, entity, me.email, {}, measure, null, me), discoveryState(entities, me)]);
       const profiles = applyDiscovery(rows, me, state).filter(row => {
         if (row.user_email === me.email) return true;
         if (!Number.isFinite(row.location_lat) || !Number.isFinite(row.location_lng) || row.invisible_mode) return false;
@@ -216,7 +256,7 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
       if (!query || typeof query !== 'object' || Array.isArray(query)) fail('Invalid query', 400);
       // Raw GPS must never influence caller-controlled predicates. Rounding
       // response rows alone still allows exact-coordinate existence probing.
-      const privateProfileKeys = ['location_lat','location_lng','last_viewers_check','send_read_receipts'];
+      const privateProfileKeys = ['location_lat','location_lng','last_viewers_check','send_read_receipts','interest_roles'];
       if (entity === 'ScentProfile' && (Object.keys(query).some(key => privateProfileKeys.includes(key)) || (typeof sort === 'string' && privateProfileKeys.includes(sort.replace(/^-/, ''))))) fail('Unsupported profile filter or sort', 400);
       for (const [key, value] of Object.entries(query)) {
         if (!['id', 'created_date', ...(entity === 'Notification' ? ['user_email','actor_email','type','message_id','read'] : FIELDS[entity])].includes(key) || !['string','boolean','number'].includes(typeof value)) fail('Invalid query', 400);
@@ -224,7 +264,7 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
       if (typeof sort !== 'string' || !['id','created_date','updated_date',...FIELDS[entity]].includes(sort.replace(/^-/, ''))) fail('Invalid sort', 400);
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(skip) || skip < 0 || skip > 100000) fail('Invalid pagination', 400);
       const messagePage = entity === 'ChatMessage' && action === 'list' ? { sort, limit, skip } : null;
-      const rows = await readRows(entities, entity, me.email, action === 'get' ? { id } : query, measure, messagePage);
+      const rows = await readRows(entities, entity, me.email, action === 'get' ? { id } : query, measure, messagePage, me);
       const descending = sort.startsWith('-');
       const key = sort.replace(/^-/, '');
       rows.sort((a,b) => ((a[key] > b[key]) ? 1 : (a[key] < b[key] ? -1 : 0)) * (descending ? -1 : 1));
@@ -294,6 +334,15 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
         if (existing[0]) return respond({ result: existing[0] });
       }
       if (entity === 'ScentProfile') {
+        if (Object.hasOwn(patch, 'interest_roles')) {
+          if (!me.id) fail('Sign in again to edit interest roles', 401);
+          const selected = [...(merged.fetishes || []), ...(merged.sex_kink_tags || [])];
+          const roles = cleanInterestRoles(patch.interest_roles, selected);
+          // Clearing saved role details is allowed even after premium expires.
+          if (roles.length && !(await discoveryState(entities, me)).active) fail('Stinkrz Unleashed is required for interest roles', 403);
+          patch.interest_roles = roles;
+          patch.interest_roles_user_id = me.id;
+        }
         if (patch.scent_intensity !== undefined && (!Number.isInteger(patch.scent_intensity) || patch.scent_intensity < 1 || patch.scent_intensity > 5)) fail('Scent intensity must be between 1 and 5', 400);
         if (patch.age !== undefined && (!Number.isInteger(patch.age) || patch.age < 18 || patch.age > 120)) fail('Stinkrz is for adults 18 or older', 400);
         if (action === 'create') {
@@ -315,6 +364,7 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
       }
     }
     const result = action === 'create' ? await entities[entity].create(patch) : await entities[entity].update(id, patch);
+    if (entity === 'ScentProfile') return respond({ result: (await withInterestRoles(entities, [result], me))[0] });
     if (entity === 'ChatMessage') {
       const safe = { ...result, has_private_media: !!result.media_uri, legacy_media_unavailable: !!result.media_url && !result.media_uri };
       delete safe.media_uri; delete safe.media_url;

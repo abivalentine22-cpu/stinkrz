@@ -19,3 +19,12 @@ export function profileInterestTags(profile) {
     .filter(tag => !fetishes.includes(tag));
   return { fetishes, sexKinkTags };
 }
+
+/** @param {string} tag @param {{interest_roles_active?: boolean, interest_roles?: {tag: string, role: string}[]}} profile */
+export function interestLabel(tag, profile) {
+  const label = normalizeInterestTags([tag])[0];
+  if (profile?.interest_roles_active !== true) return label;
+  const role = profile.interest_roles?.find(item => item.tag === label)?.role;
+  const names = { giving: "Giving", receiving: "Receiving", both: "Both" };
+  return Object.hasOwn(names, role) ? `${label} · ${names[role]}` : label;
+}

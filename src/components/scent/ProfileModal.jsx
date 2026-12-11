@@ -1,4 +1,4 @@
-import { profileInterestTags } from "@/lib/interestTags";
+import { profileInterestTags, interestLabel } from "@/lib/interestTags";
 import React from "react";
 import ProfilePhotoZoom from "./ProfilePhotoZoom";
 import { scentIntensity } from "@/lib/scentIntensity";
@@ -123,7 +123,7 @@ export default function ProfileModal({ profile, open, onClose, onMessage }) {
               <div className="flex flex-wrap gap-1.5">
                 {fetishes.map((fetish) => (
                   <Badge key={fetish} variant="secondary" className="font-body text-xs bg-destructive/10 text-destructive border border-destructive/30">
-                    {fetish}
+                    {interestLabel(fetish, profile)}
                   </Badge>
                 ))}
               </div>
