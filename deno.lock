@@ -2,7 +2,8 @@
   "version": "5",
   "specifiers": {
     "npm:@base44/sdk@0.8.25": "0.8.25",
-    "npm:@base44/sdk@0.8.52": "0.8.52"
+    "npm:@base44/sdk@0.8.52": "0.8.52",
+    "npm:stripe@23.3.0": "23.3.0"
   },
   "npm": {
     "@base44/sdk@0.8.25": {
@@ -212,6 +213,9 @@
         "@socket.io/component-emitter",
         "debug"
       ]
+    },
+    "stripe@23.3.0": {
+      "integrity": "sha512-bRi5Ow6G0/d+S+lOhlLnpMUqg5j0ZmW/64/GO+Y37VuJghaRctpF0ypnUcC9WKlFczzyFOgZImZsEfR6PPXG6w=="
     },
     "uuid@13.0.2": {
       "integrity": "sha512-vzi9uRZ926x4XV73S/4qQaTwPXM2JBj6/6lI/byHH1jOpCzb0zDbfytgA9LcN/hzb2l7WQSQnxITOVx5un/wGw==",
