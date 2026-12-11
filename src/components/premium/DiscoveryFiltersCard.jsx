@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useDiscoveryPreferences } from "@/hooks/useDiscoveryPreferences";
 import InterestExclusions from "./InterestExclusions";
 import RoleExclusions from "./RoleExclusions";
+import UnleashedBillingTest from "./UnleashedBillingTest";
 
 export default function DiscoveryFiltersCard() {
   const { data, isPending, isError, refetch, save } = useDiscoveryPreferences();
@@ -20,7 +21,10 @@ export default function DiscoveryFiltersCard() {
     {isPending ? <p role="status">Loading your filters…</p> : isError ? <div role="alert">
       <p>Your filters could not load.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button>
     </div> : <>
-      {data?.preview && <p className="text-xs text-primary">Owner preview · Paid subscriptions are not available yet.</p>}
+      {data?.preview && <>
+        <p className="text-xs text-primary">Owner preview · Paid subscriptions are not available yet.</p>
+        <UnleashedBillingTest />
+      </>}
       {!data?.active && <p className="text-sm text-muted-foreground">{data?.enabled ? "Your filters are paused. Your choices are saved for when Unleashed is active." : "Coming soon with Stinkrz Unleashed. Paid subscriptions are not available yet."}</p>}
       <p className="text-sm font-body">Hide profiles with selected interests from the map and Whiffs lists. Only interests people have listed can be matched. Your choices stay private, and existing conversations remain accessible.</p>
       <label className="flex items-center gap-3 text-sm font-body">

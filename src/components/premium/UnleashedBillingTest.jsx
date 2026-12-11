@@ -1,0 +1,61 @@
+import React, { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { base44 } from "@/api/base44Client";
+
+async function invoke(payload) {
+  const response = await base44.functions.invoke("unleashedBillingTest", payload);
+  if (response.data?.error) throw new Error(response.data.error);
+  return response.data;
+}
+
+export default function UnleashedBillingTest() {
+  const attempt = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+  const session = new URLSearchParams(window.location.search).get("unleashed_test_session");
+  const cancelled = new URLSearchParams(window.location.search).has("unleashed_test_cancelled");
+  const status = useQuery({
+    queryKey: ["unleashed-billing-test", session],
+    queryFn: () => invoke(session ? { action: "verify", session_id: session } : { action: "status" }),
+    retry: false, staleTime: 30000, refetchOnWindowFocus: false,
+  });
+  const current = result || status.data;
+  const run = async (action) => {
+    setBusy(true);
+    setError("");
+    try {
+      if (action === "checkout") {
+        if (!attempt.current) attempt.current = crypto.randomUUID();
+        const data = await invoke({ action, attempt: attempt.current });
+        const url = new URL(data.url);
+        if (!data.test_mode || url.origin !== "https://checkout.stripe.com") throw new Error("Unexpected checkout.");
+        window.location.assign(url.href);
+      } else {
+        setResult(await invoke({ action, session_id: session }));
+        setBusy(false);
+      }
+    } catch {
+      setError("The test could not finish. Please retry or reload Settings.");
+      setBusy(false);
+    }
+  };
+  return <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3">
+    <h3 className="font-heading font-semibold">Owner-only Stripe test</h3>
+    <p className="text-sm">Unleashed · $5.99 USD per month · Test payments only.</p>
+    <p className="text-xs text-muted-foreground">Use test card 4242 4242 4242 4242, a future expiry, and any three-digit CVC. This checks payment and cancellation separately from your existing owner preview. It does not activate a paid membership.</p>
+    {cancelled && !session && <p role="status" className="text-sm">Checkout was closed. You can try again.</p>}
+    {status.isPending && <p role="status" className="text-sm">Checking the test connection…</p>}
+    {status.isError && <p role="alert" className="text-sm text-destructive">The test connection could not be verified. <button className="underline" onClick={() => status.refetch()}>Retry</button></p>}
+    {current?.verified && <p role="status" className="text-sm text-primary">Stripe verified the test payment and an active $5.99 monthly subscription.</p>}
+    {current?.status === "canceled" && <p role="status" className="text-sm text-primary">Stripe confirmed the test subscription was canceled.</p>}
+    {session && current && !current.verified && current.status !== "canceled" && <p role="status" className="text-sm">The test payment or active subscription has not been confirmed. You can check again.</p>}
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" disabled={busy || status.isPending || status.isError || current?.verified} onClick={() => run("checkout")}>{busy ? "Working…" : "Open test checkout"}</Button>
+      {session && <Button type="button" variant="outline" disabled={busy} onClick={() => run("verify")}>Check test payment</Button>}
+      {session && current?.paid && current.status !== "canceled" && <Button type="button" variant="outline" disabled={busy} onClick={() => run("cancel")}>Cancel test subscription</Button>}
+    </div>
+  </div>;
+}
