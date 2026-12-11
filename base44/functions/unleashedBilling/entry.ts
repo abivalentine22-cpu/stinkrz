@@ -29,6 +29,7 @@ function assertCustomer(customer, me) {
 }
 export async function handleRequest(req,options={clientFactory:null,api:null,key:undefined,liveEnabled:LIVE_CHECKOUT_ENABLED,webhookReady:LIVE_WEBHOOK_READY}) {
   const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+  let ownerSetup = false;
   try {
     const client=(options.clientFactory||createClientFromRequest)(req);
     const me=await client.auth.me().catch(error=>{if((error.status??error.response?.status)===401)return null;throw error});
@@ -40,6 +41,7 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
       return reply({error:'Invalid billing request.'},400);
     const owner=me.id===BILLING_OWNER_ID&&me.role==='admin';
     if(input.action==='prepareLive'&&!owner)return reply({error:'Owner setup only.'},403);
+    ownerSetup = input.action==='prepareLive' && owner;
     const enabled=options.liveEnabled===true&&options.webhookReady===true;
     if(input.action==='checkout'&&!enabled)return reply({error:'Unleashed purchases are not open yet.'},409);
     const entities=client.asServiceRole.entities;
@@ -48,17 +50,19 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
     const key=options.key??Deno.env.get('STRIPE_SECRET_KEY');
     if(!key||!/^(sk|rk)_live_/.test(key))return reply({error:'Live billing is not configured.'},503);
     const api=options.api||createStripeApi(key);
+    if(input.action==='checkout'||input.action==='prepareLive') {
     const price=await api('/prices/'+LIVE_PRICE_ID);
     if(price.id!==LIVE_PRICE_ID||price.livemode!==true||price.active!==true||price.unit_amount!==599||price.currency!=='usd'||
       price.recurring?.interval!=='month'||price.recurring?.interval_count!==1)
       return reply({error:'The $5.99 monthly membership price could not be verified.'},503);
+    }
     if(input.action==='prepareLive') {
       await ensurePortalConfiguration(api);
       const webhook=await ensureWebhook(api,webhookUrl(req,'unleashedLiveWebhook'),true);
       return reply({...webhook,portal_ready:true,checkout_available:false});
     }
     if(input.action==='portal') {
-      const grant=grants.find(item=>/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||''));
+      const grant=grants.find(item=>item.status==='active'&&Date.parse(item.expires_at)>Date.now()&&/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||'')) || grants.find(item=>/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||''));
       if(!grant)return reply({error:'No paid membership was found for this account.'},404);
       const customer=await api('/customers/'+grant.stripe_customer_id);
       assertCustomer(customer,me);
@@ -125,7 +129,10 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
     if(!validCheckout(session))throw new Error('Unexpected live checkout');
     await entities.PremiumEntitlement.update(grant.id,{stripe_session_id:session.id});
     return reply({url:session.url});
-  } catch {
+  } catch (error) {
+    if(ownerSetup && typeof error?.providerMessage==='string') {
+      return reply({error:('Stripe setup: '+error.providerMessage).slice(0,300)},502);
+    }
     return reply({error:'Billing could not finish. Please try again or contact Stinkrz support.'},502);
   }
 }

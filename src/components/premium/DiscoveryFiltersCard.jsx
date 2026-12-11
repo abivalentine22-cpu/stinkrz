@@ -4,6 +4,7 @@ import { useDiscoveryPreferences } from "@/hooks/useDiscoveryPreferences";
 import InterestExclusions from "./InterestExclusions";
 import RoleExclusions from "./RoleExclusions";
 import UnleashedBillingTest from "./UnleashedBillingTest";
+import UnleashedMembership from "./UnleashedMembership";
 
 export default function DiscoveryFiltersCard() {
   const { data, isPending, isError, refetch, save } = useDiscoveryPreferences();
@@ -18,6 +19,7 @@ export default function DiscoveryFiltersCard() {
       <h2 className="font-heading font-semibold text-lg">Stinkrz Unleashed</h2>
       <p className="font-body text-sm text-muted-foreground">Private discovery filters</p>
     </div>
+    <UnleashedMembership />
     {isPending ? <p role="status">Loading your filters…</p> : isError ? <div role="alert">
       <p>Your filters could not load.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button>
     </div> : <>
