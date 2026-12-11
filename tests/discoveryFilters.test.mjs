@@ -123,3 +123,66 @@ test('map refreshes use filtered results, remove newly excluded profiles, and ke
   assert.deepEqual(calls,['mapList','mapList','list']);
  }finally{stop();globalThis.document=oldDocument;}
 });
+
+function roleFilterFixture(){
+ const f=fixture();
+ f.data.DiscoveryPreference[0].excluded_tags=[];
+ f.data.ScentProfile=f.data.ScentProfile.filter(p=>p.id==='mine');
+ for(const role of ['giving','receiving','both','unspecified']){
+  const id='role-'+role;
+  f.data.ScentProfile.push({id,user_email:id+'@example.com',location_lat:45.1,location_lng:-122.1,last_active:new Date().toISOString(),fetishes:['Water Sports'],interest_roles_user_id:id,interest_roles:role==='unspecified'?[]:[{tag:'Water Sports',role}]});
+  f.data.PremiumEntitlement.push({id:'grant-'+id,user_id:id,plan:'unleashed',status:'active',expires_at:'2099-01-01T00:00:00Z'});
+ }
+ return f;
+}
+test('role exclusions match published roles exactly across map and Whiffs; unspecified roles stay',async()=>{
+ const f=roleFilterFixture();
+ const saved=await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:[],excluded_roles:[{tag:'Water Sports',role:'giving'}]}});
+ assert.equal(saved.status,200);
+ for(const action of ['mapList','discoveryList']){
+  const r=await f.invoke(action);assert.equal(r.status,200);
+  const rows=action==='mapList'?r.body.result.profiles:r.body.result;
+  assert.deepEqual(rows.map(p=>p.id),['mine','role-receiving','role-both','role-unspecified']);
+  assert.equal(JSON.stringify(r.body).includes('excluded_roles'),false);
+ }
+});
+test('multiple role choices and whole-interest exclusions combine predictably',async()=>{
+ const f=roleFilterFixture();
+ await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:[],excluded_roles:[{tag:'Water Sports',role:'giving'},{tag:'Water Sports',role:'both'}]}});
+ let r=await f.invoke('discoveryList');assert.deepEqual(r.body.result.map(p=>p.id),['mine','role-receiving','role-unspecified']);
+ await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:['Water Sports'],excluded_roles:[{tag:'Water Sports',role:'giving'}]}});
+ r=await f.invoke('discoveryList');assert.deepEqual(r.body.result.map(p=>p.id),['mine']);
+});
+test('expired target roles cannot leak through discovery exclusion results',async()=>{
+ const f=roleFilterFixture();
+ await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:[],excluded_roles:[{tag:'Water Sports',role:'giving'}]}});
+ f.data.PremiumEntitlement.find(g=>g.user_id==='role-giving').status='inactive';
+ const row=(await f.invoke('discoveryList')).body.result.find(p=>p.id==='role-giving');
+ assert.ok(row);assert.deepEqual(row.interest_roles,[]);
+});
+test('filter expiry and off switch suspend role exclusions while preserving saved choices',async()=>{
+ const f=roleFilterFixture();const rule={tag:'Water Sports',role:'giving'};
+ await f.invoke('saveDiscoveryPreferences',{data:{enabled:false,excluded_tags:[],excluded_roles:[rule]}});
+ assert.ok((await f.invoke('discoveryList')).body.result.some(p=>p.id==='role-giving'));
+ f.data.DiscoveryPreference[0].enabled=true;f.data.PremiumEntitlement.find(g=>g.user_id==='self').status='inactive';
+ assert.ok((await f.invoke('discoveryList')).body.result.some(p=>p.id==='role-giving'));
+ const state=(await f.invoke('discoveryPreferences')).body.result;assert.equal(state.active,false);assert.deepEqual(state.excluded_roles,[rule]);
+});
+test('old clients preserve new role choices and aliases normalize without duplicates',async()=>{
+ const f=roleFilterFixture();
+ await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:[],excluded_roles:[{tag:'Sweat',role:'receiving'},{tag:'Body Sweat',role:'receiving'}]}});
+ let r=await f.invoke('discoveryPreferences');assert.deepEqual(r.body.result.excluded_roles,[{tag:'Body Sweat',role:'receiving'}]);
+ await f.invoke('saveDiscoveryPreferences',{data:{enabled:false,excluded_tags:['Feet']}});
+ r=await f.invoke('discoveryPreferences');assert.deepEqual(r.body.result.excluded_roles,[{tag:'Body Sweat',role:'receiving'}]);
+ await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:[],excluded_roles:[]}});
+ assert.deepEqual((await f.invoke('discoveryPreferences')).body.result.excluded_roles,[]);
+});
+test('role exclusion inputs reject malformed data and free callers cannot save them',async()=>{
+ const f=roleFilterFixture();
+ for(const roles of [null,{},[{tag:'Leather',role:'giving'}],[{tag:'Water Sports',role:'invalid'}],[{tag:'Water Sports',role:'giving',user_id:'victim'}],Array(101).fill({tag:'Water Sports',role:'giving'})]){
+  assert.equal((await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:[],excluded_roles:roles}})).status,400);
+ }
+ assert.equal(f.writes.length,0);
+ f.data.PremiumEntitlement=[];
+ assert.equal((await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:[],excluded_roles:[{tag:'Water Sports',role:'giving'}]}})).status,403);
+});
