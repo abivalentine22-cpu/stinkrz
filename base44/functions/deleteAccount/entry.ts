@@ -1,4 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
+import { createStripeApi } from '../../shared/stripeApi.ts';
+import { cancelUnleashedOnDelete } from '../../shared/cancelUnleashedOnDelete.ts';
 
 const PAGE_SIZE = 100;
 // Read all pages before deleting so shifting offsets cannot skip records.
@@ -58,6 +60,13 @@ Deno.serve(async (req) => {
     const groups = [];
     for (const [name, query] of queries) {
       groups.push({ name, records: await allMatching(entities[name], query) });
+    }
+    const liveBilling = groups.find(group => group.name === 'PremiumEntitlement').records.filter(grant => grant.source === 'stripe' && grant.livemode === true);
+    if (liveBilling.length) {
+      const key = Deno.env.get('STRIPE_SECRET_KEY');
+      if (!key || !/^(sk|rk)_live_/.test(key)) throw new Error('Billing cancellation unavailable');
+      // Complete cancellation before deleting the records needed to retry it.
+      await cancelUnleashedOnDelete(liveBilling, user, createStripeApi(key));
     }
     const messages = groups.find(group => group.name === 'ChatMessage').records;
     const reactionGroup = groups.find(group => group.name === 'MessageReaction');

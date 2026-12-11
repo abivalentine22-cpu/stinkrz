@@ -44,11 +44,15 @@ const SECTIONS = [
     content: `We reserve the right to suspend or terminate your access to Stinkrz at any time, for any reason, including violation of these Terms. You may also delete your account at any time from within the App's Settings.`,
   },
   {
-    title: "11. Governing Law",
+    title: "11. Stinkrz Unleashed Subscriptions",
+    content: `Stinkrz's core features remain free. Stinkrz Unleashed is an optional subscription priced at $5.99 USD per month. Checkout displays the price and billing interval before you confirm payment. Subscriptions renew automatically until canceled. Manage your subscription and payment details in Settings → Stinkrz Unleashed → Manage subscription. Canceling future renewals preserves access through the paid billing period and does not itself refund past payments. Deleting your account ends access immediately and cancels the associated subscription. Contact us through Help for billing errors or refund requests; this does not limit rights you may have under applicable law. Discovery exclusions affect the profiles you see and do not hide you from other members or replace blocking.`,
+  },
+  {
+    title: "12. Governing Law",
     content: `These Terms shall be governed by and construed in accordance with the laws of the United States. Any disputes arising from these Terms or your use of the App shall be resolved through binding arbitration or in a court of competent jurisdiction.`,
   },
   {
-    title: "12. Contact",
+    title: "13. Contact",
     content: `If you have questions about these Terms, please contact us through the Help page.`,
   },
 ];
@@ -61,7 +65,7 @@ export default function Terms() {
       </Link>
 
       <h1 className="font-heading text-3xl font-bold mb-2">Terms of Service</h1>
-      <p className="font-body text-sm text-muted-foreground mb-10">Last updated: October 2026</p>
+      <p className="font-body text-sm text-muted-foreground mb-10">Last updated: December 2026</p>
 
       <p className="font-body text-sm text-muted-foreground leading-relaxed mb-8">
         Welcome to Stinkrz. Please read these Terms of Service carefully before using our platform. These terms govern your access to and use of the Stinkrz application and services.

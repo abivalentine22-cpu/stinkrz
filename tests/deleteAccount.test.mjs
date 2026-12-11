@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { transform } from 'esbuild';
+import { build } from 'esbuild';
+import { resolve } from 'node:path';
 let source = await readFile('base44/functions/deleteAccount/entry.ts', 'utf8');
 source = source.replace(/^import .*createClientFromRequest.*;\n/, 'const createClientFromRequest = () => globalThis.deletionClient;\n');
 source = source.replace('Deno.serve(async (req) => {', 'export const handler = async (req) => {').replace(/\}\);\s*$/, '};');
-const { code } = await transform(source, { loader: 'ts', format: 'esm' });
+const built = await build({ stdin: { contents: source, loader: 'ts', resolveDir: resolve('base44/functions/deleteAccount') }, bundle: true, write: false, platform: 'node', format: 'esm' });
+const code = built.outputFiles[0].text;
 const { handler } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 const email = 'self@example.com';
 const user = { id: 'self', email };

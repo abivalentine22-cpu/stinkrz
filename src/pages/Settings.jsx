@@ -361,7 +361,7 @@ export default function Settings() {
         ) : (
           <div className="space-y-3">
             <p className="font-body text-sm text-destructive font-semibold text-center">
-              Delete your account, profile, messages, and preferences permanently? Moderation reports from other members may be retained with your account identity removed.
+              Delete your account, profile, messages, and preferences permanently? Any Unleashed subscription will be canceled immediately and open checkout sessions will be closed. Moderation reports from other members may be retained with your account identity removed.
             </p>
             <div className="flex gap-2">
               <Button

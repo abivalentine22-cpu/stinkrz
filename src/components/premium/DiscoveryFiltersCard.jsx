@@ -24,10 +24,10 @@ export default function DiscoveryFiltersCard() {
       <p>Your filters could not load.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button>
     </div> : <>
       {data?.preview && <>
-        <p className="text-xs text-primary">Owner preview · Paid subscriptions are not available yet.</p>
-        <UnleashedBillingTest />
+        <p className="text-xs text-primary">Owner preview is enabled for your account.</p>
+        <details><summary className="cursor-pointer text-sm font-semibold">Owner test tools</summary><UnleashedBillingTest /></details>
       </>}
-      {!data?.active && <p className="text-sm text-muted-foreground">{data?.enabled ? "Your filters are paused. Your choices are saved for when Unleashed is active." : "Coming soon with Stinkrz Unleashed. Paid subscriptions are not available yet."}</p>}
+      {!data?.active && <p className="text-sm text-muted-foreground">{data?.enabled ? "Your filters are paused. Your choices are saved for when Unleashed is active." : "Activate Stinkrz Unleashed to use private discovery filters."}</p>}
       <p className="text-sm font-body">Hide profiles with selected interests from the map and Whiffs lists. Only interests people have listed can be matched. Your choices stay private, and existing conversations remain accessible.</p>
       <label className="flex items-center gap-3 text-sm font-body">
         <input type="checkbox" checked={enabled} disabled={disabled} onChange={e => setEnabled(e.target.checked)} /> Enable discovery filters

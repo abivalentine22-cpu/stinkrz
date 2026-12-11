@@ -34,6 +34,7 @@ const SECTIONS = [
 ];
 
 const FAQS = [
+  { q: "How do I manage or cancel Unleashed?", a: "Open Settings → Stinkrz Unleashed → Manage subscription. You can update payment details and cancel future renewals. Your access remains until the paid billing period ends. For billing errors or refund requests, contact us using the support links on this page." },
   { q: "How do I delete my account?", a: "Open Settings from the menu or your Profile, then scroll to Delete My Account and confirm. If deletion fails, submit a report with the details so we can help." },
   { q: "What are Scent Categories?", a: "Your scent category (Fresh, Musky, Ripe, Earthy, Neutral) is a fun way to describe your vibe. It's self-reported and totally optional — think of it as a personality type, but for your nose." },
   { q: "How does the proximity grid work?", a: "The Scent Block shows you nearby users sorted by distance. The closer they are, the higher they appear. It uses your approximate location — never your exact address." },

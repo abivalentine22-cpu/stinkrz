@@ -48,7 +48,7 @@ export default function Support() {
         </div>
         <h2 className="font-heading text-2xl font-bold mb-2">Stinkrz is free to use</h2>
         <p className="font-body text-sm text-muted-foreground leading-relaxed max-w-md mx-auto">
-          Stinkrz doesn't charge a subscription, run ads, or sell your data. But keeping it online isn't free — servers, maps, and message delivery cost about <span className="text-foreground font-semibold">${MONTHLY_GOAL}/month</span>. If Stinkrz has been worth a whiff to you, chip in to help cover the running costs.
+          Stinkrz's core features are free, with optional Stinkrz Unleashed memberships. We don't run ads or sell your data. Keeping it online isn't free — servers, maps, and message delivery cost about <span className="text-foreground font-semibold">${MONTHLY_GOAL}/month</span>. If Stinkrz has been worth a whiff to you, chip in to help cover the running costs.
         </p>
       </motion.div>
 
