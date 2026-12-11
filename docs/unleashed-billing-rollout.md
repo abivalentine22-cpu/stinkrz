@@ -1,30 +1,37 @@
-# Unleashed Stripe checkout preparation
+# Unleashed Stripe billing launch
 
-Membership price: USD 5.99 per month.
+Membership: USD 5.99 per month, with automatic renewal until canceled.
 
 Live catalog:
 - Product: prod_VmvYH5KBZ4HQ0x
 - Price: price_1UlLhnL8jTbSrOuVw2lNR2K5
 
-Public checkout is disabled by LIVE_CHECKOUT_ENABLED in base44/shared/unleashedLiveConfig.ts. A browser payload cannot override these switches. Preparing a portal and webhook does not enable purchases.
+LIVE_CHECKOUT_ENABLED and LIVE_WEBHOOK_READY are enabled in base44/shared/unleashedLiveConfig.ts. The temporary test-account exception has been cleared. The user explicitly requested public launch after discussing Stripe's business-eligibility concerns; successful payments do not establish Stripe business approval.
 
-The owner can use Settings > Unleashed > Owner: prepare live billing to register the live webhook and subscription-management portal. Its signing secret must be saved only in Base44 Dashboard > Secrets as STRIPE_LIVE_WEBHOOK_SECRET. The test signing secret is a different entry. The live webhook runtime adapter is connected to STRIPE_LIVE_WEBHOOK_SECRET and rejects missing/invalid signatures and test-environment events. Actual Stripe delivery must still be verified before opening public purchases.
+Verified:
+- A regular account completed a real purchase.
+- The live webhook wrote an active entitlement for that purchase.
+- The user confirmed Stripe's portal displayed cancellation/end rather than renewal.
+- Manual tests previously confirmed test purchase, verification, automatic test activation and cancellation.
+- Automated server tests cover payment verification, ownership, price and environment checks, duplicate/replayed events, revision conflicts, cancellation timestamps, expiry and failed payment states.
 
-Implemented:
-- Authenticated, server-priced subscription checkout with identity-bound metadata.
-- Pending inactive access records; no access from the success redirect alone.
-- Server verification of payment and subscription state.
-- Hosted customer portal with future-renewal cancellation at the end of the billing period.
-- Customer and subscription ownership checks.
-- Reuse of pending checkouts and refusal to start another purchase for known existing memberships.
-- Owner-only preparation; management remains available when new sales are disabled.
-- Test and live billing records remain isolated.
+Member flow:
+- Settings > Stinkrz Unleashed > Subscribe.
+- Checkout uses the fixed server-owned price and authenticated account identity.
+- Verified payment plus a paid active subscription grants access.
+- Manage subscription opens the member's own Stripe customer portal.
+- Cancellation preserves the paid-through period.
+- Return from the portal and Refresh membership can reconcile Stripe state without waiting for a notification.
+- Help and Unleashed contain a private billing/refund request form. These requests appear in Admin Reports marked as billing support.
 
-Before enabling public purchases:
-- Confirm provider eligibility for Stinkrz's actual business model.
-- Verify actual Stripe delivery to the live webhook using the separately saved live signing secret.
-- Exercise the real member checkout and portal flow, including failed payment, cancellation, expiry, refunds/disputes, and deleting an account with a pending or active subscription.
-- Confirm policy wording and support contact for billing.
-- Test end-to-end with a regular account. The existing Stripe test checkout is owner-only and its test grants intentionally do not activate real premium features.
+Deletion:
+- Before removing account data, expire pending checkout sessions and confirm cancellation of live subscriptions.
+- Discover provider-side sessions/subscriptions even if a checkout response was lost locally.
+- Provider failures stop deletion so account data and the login remain available for retry.
 
-Automated tests cover server controls and lifecycle behavior. They do not establish merchant approval or replace a live end-to-end checkout test.
+Operations:
+- Secrets stay in Base44 Dashboard > Secrets. Test and live signing secrets are separate.
+- Live notifications reject unsigned, forged and test-mode events.
+- Set LIVE_CHECKOUT_ENABLED to false and republish to stop new purchases; existing subscription management remains available.
+- Refund requests and dispute handling remain manual in Stripe. Do not claim that changing a billing request's status issues a refund.
+- Actual subsequent renewals, failed live charges and full refunds/disputes have not been exercised end-to-end. Monitor the first production billing cycles.

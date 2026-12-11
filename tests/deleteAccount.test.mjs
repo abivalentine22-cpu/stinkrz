@@ -85,3 +85,17 @@ test('login deletion failure is not reported as successful', async () => {
   setup({},'User');
   assert.equal((await handler(request())).status,500);
 });
+test('failed live billing cancellation retains the account and all deletion records for retry',async()=>{
+ const data={PremiumEntitlement:[{id:'live-grant',user_id:'self',source:'stripe',livemode:true,stripe_customer_id:'cus_self',stripe_subscription_id:'sub_self'}]};
+ const f=setup(data);
+ const originalFetch=globalThis.fetch,originalDeno=globalThis.Deno;
+ globalThis.Deno={env:{get:name=>name==='STRIPE_SECRET_KEY'?'sk_live_unitOnly':undefined}};
+ globalThis.fetch=async()=>Response.json({error:{message:'private provider failure'}},{status:500});
+ try {
+  const r=await handler(request());
+  assert.equal(r.status,500);
+  assert.equal(f.deleted.length,0);assert.equal(f.updated.length,0);
+  assert.equal(data.PremiumEntitlement.length,1);
+  assert.equal(JSON.stringify(await r.json()).includes('private provider failure'),false);
+ } finally {globalThis.fetch=originalFetch;if(originalDeno===undefined)delete globalThis.Deno;else globalThis.Deno=originalDeno;}
+});
