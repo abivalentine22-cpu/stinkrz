@@ -5,7 +5,7 @@ import { transform, build } from 'esbuild';
 import { resolve } from 'node:path';
 const { code } = await transform(await readFile('base44/shared/unleashedBilling.ts','utf8'), { loader: 'ts', format: 'esm' });
 const { syncSubscription, paidSubscriptionState, processBillingEvent, subscriptionIdFromEvent, TEST_PRICE_ID, BILLING_APP_ID } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
-const built = await build({ entryPoints: [resolve('base44/functions/unleashedStripeWebhook/entry.ts')], bundle: true, write: false, format: 'esm', platform: 'node' });
+const built = await build({ entryPoints: [resolve('base44/shared/unleashedWebhookHandler.ts')], bundle: true, write: false, format: 'esm', platform: 'node' });
 const { handleRequest } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 const now = Date.parse('2026-12-11T12:00:00Z');
 const end = Math.floor(now / 1000) + 30 * 86400;
