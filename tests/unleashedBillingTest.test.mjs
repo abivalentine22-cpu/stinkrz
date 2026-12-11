@@ -12,7 +12,7 @@ const price = { id: 'price_1UlK5yRUuJygTlgaC6JHLCJR', livemode: false, active: t
 const meta = { user_id: owner.id, app_id: '69faa8a3ff7324c96aef6556', plan: 'unleashed' };
 const subscription = { id: 'sub_test123', livemode: false, status: 'active', metadata: meta, items: { data: [{ quantity: 1, price: { id: price.id } }] } };
 const session = { id: 'cs_test_example', livemode: false, mode: 'subscription', client_reference_id: owner.id, metadata: meta, status: 'complete', payment_status: 'paid', subscription };
-function fixture({ user = owner, key = 'sk_test_example', pricePatch = {}, sessionPatch = {}, subPatch = {}, failure = false } = {}) {
+function fixture({ user = owner, key = 'sk_test_example', pricePatch = {}, sessionPatch = {}, subPatch = {}, failure = false, existingWebhook = false } = {}) {
   const calls = [];
   const grants = [];
   const entity = {
@@ -24,6 +24,10 @@ function fixture({ user = owner, key = 'sk_test_example', pricePatch = {}, sessi
     const api = async (path, method = 'GET', values = {}, idempotency = null) => {
       calls.push({ path, method, values, idempotency });
       if (failure) throw Error('sensitive Stripe error with credentials');
+      if (path === '/webhook_endpoints') {
+        if (method === 'GET') return { data: existingWebhook ? [{url:'https://stinkrz.com/functions/unleashedStripeWebhook',livemode:false,status:'enabled'}] : [] };
+        return { url: values.url, livemode: false, secret: 'whsec_unitTestOnly' };
+      }
       if (path.startsWith('/prices/')) return { ...price, ...pricePatch };
       if (path === '/checkout/sessions') return { id: session.id, livemode: false, url: 'https://checkout.stripe.com/c/pay/cs_test_example' };
       if (path.startsWith('/checkout/sessions/')) return { ...session, subscription: { ...subscription, ...subPatch }, ...sessionPatch };
@@ -135,4 +139,24 @@ test('real HTTP transport sends form-encoded checkout data with idempotency and 
     assert.equal(form.has('payment_method_types[0]'), false);
     assert.match(call.options.headers['Idempotency-Key'], /transport-test/);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test('webhook setup is test-only, registers expected events and returns the secret only to the authenticated owner', async () => {
+  const f=fixture(); const r=await f.call({action:'setupWebhook',url:'https://evil.invalid'});
+  assert.equal(r.status,200);assert.equal(r.body.test_mode,true);
+  assert.equal(r.body.signing_secret,'whsec_unitTestOnly');
+  const write=f.calls.find(c=>c.path==='/webhook_endpoints'&&c.method==='POST');
+  assert.equal(write.values.url,'https://stinkrz.com/functions/unleashedStripeWebhook');
+  assert.ok(Object.values(write.values).includes('invoice.paid'));
+  assert.ok(Object.values(write.values).includes('customer.subscription.deleted'));
+  assert.match(write.idempotency,/unleashed-test-webhook/);
+  const member=fixture({user:{id:'regular',email:'member@example.com',role:'user'}});
+  assert.equal((await member.call({action:'setupWebhook'})).status,403);
+  assert.equal(member.calls.length,0);
+});
+test('existing webhook is reused without creating duplicates or pretending its signing secret is retrievable', async () => {
+  const f=fixture({existingWebhook:true});
+  const r=await f.call({action:'setupWebhook'});
+  assert.equal(r.body.endpoint_exists,true);assert.equal(r.body.signing_secret,undefined);
+  assert.equal(f.calls.some(c=>c.method==='POST'),false);
 });

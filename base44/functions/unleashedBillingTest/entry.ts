@@ -73,7 +73,7 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
       if (existing.has_more) return reply({ error: 'Please configure the webhook from your Stripe dashboard.' }, 409);
       const values = { url: endpointUrl, 'metadata[app_id]': APP_ID, 'metadata[purpose]': 'unleashed_test' };
       BILLING_EVENTS.forEach((event, index) => { values['enabled_events[' + index + ']'] = event; });
-      const endpoint = await api('/webhook_endpoints', 'POST', values, 'unleashed-test-webhook-setup-v1');
+      const endpoint = await api('/webhook_endpoints', 'POST', values, 'unleashed-test-webhook-setup-v1-' + new URL(endpointUrl).hostname);
       if (endpoint.livemode !== false || endpoint.url !== endpointUrl || typeof endpoint.secret !== 'string' || !/^whsec_[a-zA-Z0-9]+$/.test(endpoint.secret))
         return reply({ error: 'The test webhook signing secret was not returned. Open Stripe to copy its signing secret.' }, 502);
       // Returned only to the authenticated owner over HTTPS; never logged or persisted in the browser.
