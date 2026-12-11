@@ -6,9 +6,9 @@ Live catalog:
 - Product: prod_VmvYH5KBZ4HQ0x
 - Price: price_1UlLhnL8jTbSrOuVw2lNR2K5
 
-Public checkout is disabled by both LIVE_CHECKOUT_ENABLED and LIVE_WEBHOOK_READY in base44/shared/unleashedLiveConfig.ts. A browser payload cannot override these switches. Preparing a portal and webhook does not enable purchases.
+Public checkout is disabled by LIVE_CHECKOUT_ENABLED in base44/shared/unleashedLiveConfig.ts. A browser payload cannot override these switches. Preparing a portal and webhook does not enable purchases.
 
-The owner can use Settings > Unleashed > Owner: prepare live billing to register the live webhook and subscription-management portal. Its signing secret must be saved only in Base44 Dashboard > Secrets as STRIPE_LIVE_WEBHOOK_SECRET. The test signing secret is a different entry. The live webhook currently returns 503 until its runtime adapter is connected after this secret is saved.
+The owner can use Settings > Unleashed > Owner: prepare live billing to register the live webhook and subscription-management portal. Its signing secret must be saved only in Base44 Dashboard > Secrets as STRIPE_LIVE_WEBHOOK_SECRET. The test signing secret is a different entry. The live webhook runtime adapter is connected to STRIPE_LIVE_WEBHOOK_SECRET and rejects missing/invalid signatures and test-environment events. Actual Stripe delivery must still be verified before opening public purchases.
 
 Implemented:
 - Authenticated, server-priced subscription checkout with identity-bound metadata.
@@ -22,7 +22,7 @@ Implemented:
 
 Before enabling public purchases:
 - Confirm provider eligibility for Stinkrz's actual business model.
-- Connect and verify the live webhook adapter using the separately saved live signing secret.
+- Verify actual Stripe delivery to the live webhook using the separately saved live signing secret.
 - Exercise the real member checkout and portal flow, including failed payment, cancellation, expiry, refunds/disputes, and deleting an account with a pending or active subscription.
 - Confirm policy wording and support contact for billing.
 - Test end-to-end with a regular account. The existing Stripe test checkout is owner-only and its test grants intentionally do not activate real premium features.
