@@ -62,7 +62,7 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
       phase = 'checkout_creation';
       const session = await api('/checkout/sessions', 'POST', {
         mode: 'subscription',
-        'payment_method_types[0]': 'card',
+        'allowed_payment_method_types[0]': 'card',
         'line_items[0][price]': PRICE_ID,
         'line_items[0][quantity]': 1,
         customer_email: me.email,
@@ -75,7 +75,7 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
         'subscription_data[metadata][user_id]': me.id,
         success_url: RETURN_URL + '?unleashed_test_session={CHECKOUT_SESSION_ID}#discovery-filters',
         cancel_url: RETURN_URL + '?unleashed_test_cancelled=1#discovery-filters',
-      }, 'unleashed-test-' + me.id + '-' + input.attempt);
+      }, 'unleashed-test-v2-' + me.id + '-' + input.attempt);
       if (session.livemode !== false || !/^cs_test_/.test(session.id) ||
           typeof session.url !== 'string' || new URL(session.url).origin !== 'https://checkout.stripe.com')
         return reply({ error: 'Stripe did not return a test checkout.' }, 502);

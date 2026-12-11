@@ -117,6 +117,8 @@ test('real HTTP transport sends form-encoded checkout data with idempotency and 
     const form = new URLSearchParams(call.options.body);
     assert.equal(form.get('line_items[0][price]'), price.id);
     assert.equal(form.get('mode'), 'subscription');
+    assert.equal(form.get('allowed_payment_method_types[0]'), 'card');
+    assert.equal(form.has('payment_method_types[0]'), false);
     assert.match(call.options.headers['Idempotency-Key'], /transport-test/);
   } finally { globalThis.fetch = originalFetch; }
 });
