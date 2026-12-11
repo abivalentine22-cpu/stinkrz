@@ -1,5 +1,11 @@
 export const BILLING_APP_ID = '69faa8a3ff7324c96aef6556';
 export const TEST_PRICE_ID = 'price_1UlK5yRUuJygTlgaC6JHLCJR';
+export async function billingIdempotencyKey(kind, userId, cycle = 'initial') {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([BILLING_APP_ID, kind, userId, cycle])));
+  const hash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return 'unleashed-' + kind + '-v2-' + hash;
+}
+
 export const BILLING_EVENTS = [
   'checkout.session.completed', 'checkout.session.async_payment_succeeded',
   'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted',
@@ -97,7 +103,7 @@ export async function syncSubscription(entities, api, subscriptionId, expectedLi
       } : {}),
     } });
     if (update?.success && update.updated === 1) return {
-      access_active: state.status === 'active', expires_at: state.expires_at,
+      access_active: state.status === 'active', expires_at: state.expires_at, stripe_status: state.stripe_status,
       cancel_at_period_end: state.cancel_at_period_end, test_mode: !expectedLive,
     };
     if (!update?.success) throw new Error('Billing update failed');

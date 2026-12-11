@@ -22,7 +22,7 @@ function fixture({user=member,grants=[],liveEnabled=true,webhookReady=true,key='
  const matches=(row,q)=>Object.entries(q).every(([k,v])=>typeof v==='object'&&v!==null?'$exists'in v?(row[k]!==undefined)===v.$exists:false:row[k]===v);
  const entity={
   filter:async(q,sort,limit=100,skip=0)=>{reads.push(q);return rows.filter(row=>matches(row,q)).slice(skip,skip+limit).map(row=>({...row}))},
-  create:async(data)=>{const row={...data,id:'grant_new'};rows.push(row);writes.push(data);return {...row}},
+  create:async(data)=>{const row={...data,id:rows.length?'grant_new'+rows.length:'grant_new'};rows.push(row);writes.push(data);return {...row}},
   update:async(id,patch)=>{writes.push(patch);return Object.assign(rows.find(row=>row.id===id),patch)},
   updateMany:async(q,patch)=>{const found=rows.filter(row=>matches(row,q));for(const row of found)Object.assign(row,patch.$set);writes.push(patch);return {success:true,updated:found.length}},
  };

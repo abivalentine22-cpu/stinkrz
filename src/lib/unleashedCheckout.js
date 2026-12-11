@@ -14,10 +14,10 @@ export function checkoutErrorMessage(error) {
   if (typeof serverMessage === "string" && serverMessage.length <= 300) return serverMessage;
   const status = error?.response?.status;
   if (status === 401) return "Please sign out and sign back in, then reopen Settings.";
-  if (status === 403) return "This test requires your owner admin account.";
-  if (status === 404) return "The test function is not available in this published version yet.";
+  if (status === 403) return "Your account could not access billing. Please sign in again or contact billing support.";
+  if (status === 404) return "Billing is temporarily unavailable. Please refresh Settings and try again.";
   if (status === 429) return "Too many attempts. Please wait a moment and retry.";
-  if (error?.code === "ERR_NETWORK") return "The test request could not reach Stinkrz. Check your connection and retry.";
-  if (error?.message === "Unexpected checkout.") return "Stripe did not return the expected test checkout link.";
-  return "The test could not finish. Please retry. If it happens again, share this message with Rowan.";
+  if (error?.code === "ERR_NETWORK") return "The billing request could not reach Stinkrz. Check your connection and retry.";
+  if (error?.message === "Unexpected checkout.") return "Stripe did not return the expected checkout link.";
+  return "Billing could not finish. Please retry or contact billing support.";
 }

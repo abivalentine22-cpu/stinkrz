@@ -72,9 +72,9 @@ export default function UnleashedMembership() {
     <Link to="/report?topic=billing" className="inline-block text-xs text-primary underline">Billing help and refund requests</Link>
     {data?.is_owner&&<details className="text-sm border-t border-border pt-3 space-y-3">
       <summary className="cursor-pointer font-semibold">Owner: prepare live billing</summary>
-      <p className="text-xs text-muted-foreground mt-3">Creates subscription-management settings and registers the live payment webhook. This does not open purchases or charge a card.</p>
+      <p className="text-xs text-muted-foreground mt-3">Creates subscription-management settings and registers the live payment webhook. This does not change purchase availability or charge a card.</p>
       <Button variant="outline" disabled={busy||!!setup} onClick={()=>run("prepareLive")}>{busy?"Preparing…":"Prepare live connection"}</Button>
-      {setup?.portal_ready&&<p className="text-xs text-primary">Subscription management is configured. Public checkout remains off.</p>}
+      {setup?.portal_ready&&<p className="text-xs text-primary">Subscription management is configured.</p>}
       {setup?.signing_secret&&<div className="space-y-2">
         <p className="text-xs">Copy this signing secret into Base44 Dashboard → Secrets as <strong>STRIPE_LIVE_WEBHOOK_SECRET</strong>. Keep the existing test secrets unchanged and keep this value private.</p>
         <input aria-label="Live webhook signing secret" type={reveal?"text":"password"} readOnly autoComplete="off" value={setup.signing_secret} className="w-full rounded border border-border bg-background p-2" />

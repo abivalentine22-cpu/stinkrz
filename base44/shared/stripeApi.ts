@@ -15,12 +15,13 @@ export function createStripeApi(key) {
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
         const safeCode = typeof details.error?.code === 'string' && /^[a-z_]{1,80}$/.test(details.error.code) ? details.error.code : 'request_failed';
+        const safeType = typeof details.error?.type === 'string' && /^[a-z_]{1,80}$/.test(details.error.type) ? details.error.type : '';
         const safeMessage = typeof details.error?.message === 'string' ? details.error.message
           .replace(/(?:sk|rk|pk)_(?:test|live)_[A-Za-z0-9]+/g, '[redacted key]')
           .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted email]')
           .replace(/https?:\/\/[^\s]+/g, '[Stripe dashboard]')
           .slice(0, 240) : '';
-        throw Object.assign(new Error('Stripe test request failed'), { providerStatus: response.status, providerCode: safeCode, providerMessage: safeMessage });
+        throw Object.assign(new Error('Stripe request failed'), { providerStatus: response.status, providerCode: safeCode, providerType: safeType, providerMessage: safeMessage });
       }
       return response.json();
   };

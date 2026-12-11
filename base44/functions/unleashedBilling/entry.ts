@@ -1,6 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { createStripeApi } from '../../shared/stripeApi.ts';
-import { prepareBillingGrant, syncSubscription, BILLING_APP_ID } from '../../shared/unleashedBilling.ts';
+import { prepareBillingGrant, syncSubscription, billingIdempotencyKey, BILLING_APP_ID } from '../../shared/unleashedBilling.ts';
 import { ensurePortalConfiguration, ensureWebhook, webhookUrl } from '../../shared/stripeSetup.ts';
 import { LIVE_PRICE_ID, LIVE_CHECKOUT_ENABLED, LIVE_WEBHOOK_READY, LIVE_TEST_USER_IDS, LIVE_TEST_UNTIL, BILLING_RETURN_URL, BILLING_OWNER_ID } from '../../shared/unleashedLiveConfig.ts';
 
@@ -67,7 +67,7 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
     if(input.action==='prepareLive') {
       await ensurePortalConfiguration(api);
       const webhook=await ensureWebhook(api,webhookUrl(req,'unleashedLiveWebhook'),true);
-      return reply({...webhook,portal_ready:true,checkout_available:false});
+      return reply({...webhook,portal_ready:true,checkout_available:enabled});
     }
     if(input.action==='portal') {
       const grant=grants.find(item=>item.status==='active'&&Date.parse(item.expires_at)>Date.now()&&/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||'')) || grants.find(item=>/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||''));
@@ -98,21 +98,56 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
       return reply({...safeStatus(grants,owner,enabled,privateTest),payment_verified:access.access_active===true});
     }
     if(typeof input.attempt!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(input.attempt))return reply({error:'Invalid checkout attempt.'},400);
-    // Existing memberships must be managed, rather than purchased a second time.
-    const possible=grants.filter(grant=>grant.stripe_subscription_id&&grant.stripe_status!=='canceled');
-    if(possible.length>5)return reply({error:'Please manage your existing membership.'},409);
-    for(const grant of possible) {
-      const sub=await api('/subscriptions/'+grant.stripe_subscription_id);
-      if(sub.livemode!==true||sub.metadata?.user_id!==me.id||sub.metadata?.app_id!==BILLING_APP_ID)throw new Error('Subscription ownership mismatch');
-      if(sub.status!=='canceled'&&sub.status!=='incomplete_expired')return reply({error:'You already have a membership. Choose Manage subscription.'},409);
+    // One provider checkout per billing cycle, including concurrent browser tabs.
+    const terminal = new Set(['canceled','incomplete_expired']);
+    const ordered = [...grants].sort((a,b)=>(Date.parse(b.created_date)||0)-(Date.parse(a.created_date)||0));
+    let cycle='initial', cycleIndex=Infinity;
+    const markCycle=(index,id)=>{if(index<cycleIndex){cycleIndex=index;cycle=id;}};
+    ordered.forEach((grant,index)=>{
+      if(grant.stripe_subscription_id&&terminal.has(grant.stripe_status))markCycle(index,grant.stripe_subscription_id);
+      else if(grant.stripe_session_id&&grant.stripe_status==='checkout_expired')markCycle(index,grant.stripe_session_id);
+    });
+    const possible=grants.filter(grant=>grant.stripe_subscription_id&&!terminal.has(grant.stripe_status));
+    const subscriptionIds=[...new Set(possible.map(grant=>grant.stripe_subscription_id))];
+    if(subscriptionIds.length>5)return reply({error:'Please manage your existing membership.'},409);
+    const states=new Map();
+    for(const subId of subscriptionIds) {
+      const sub=await api('/subscriptions/'+subId);
+      if(sub.id!==subId||sub.livemode!==true||sub.metadata?.user_id!==me.id||sub.metadata?.app_id!==BILLING_APP_ID||sub.metadata?.plan!=='unleashed')throw new Error('Subscription ownership mismatch');
+      states.set(subId,sub.status);
+      if(terminal.has(sub.status)) {
+        markCycle(ordered.findIndex(grant=>grant.stripe_subscription_id===subId),subId);
+      } else if(sub.status!=='incomplete') {
+        return reply({error:'You already have a membership. Choose Manage subscription.'},409);
+      }
     }
-    const pending=grants.filter(grant=>grant.stripe_session_id&&!grant.stripe_subscription_id).slice(0,5);
-    for(const grant of pending) {
+    const pending=ordered.map((grant,index)=>({grant,index})).filter(({grant})=>
+      grant.stripe_session_id&&grant.stripe_status!=='checkout_expired'&&
+      (!grant.stripe_subscription_id||states.get(grant.stripe_subscription_id)==='incomplete'));
+    if(pending.length>10)return reply({error:'Please refresh membership or contact billing support before opening another checkout.'},409);
+    for(const {grant,index} of pending) {
       const open=await api('/checkout/sessions/'+grant.stripe_session_id);
-      if(open.livemode!==true||open.client_reference_id!==me.id||open.metadata?.entitlement_id!==grant.id||open.metadata?.app_id!==BILLING_APP_ID||open.metadata?.plan!=='unleashed')throw new Error('Checkout ownership mismatch');
+      if(open.id!==grant.stripe_session_id||open.livemode!==true||open.client_reference_id!==me.id||
+        open.metadata?.entitlement_id!==grant.id||open.metadata?.app_id!==BILLING_APP_ID||
+        open.metadata?.user_id!==me.id||open.metadata?.plan!=='unleashed')throw new Error('Checkout ownership mismatch');
       if(open.status==='open'&&validCheckout(open))return reply({url:open.url});
-      if(open.status==='complete')return reply({error:'Your payment is being confirmed. Please refresh Settings.'},409);
+      if(open.status==='expired') {
+        await entities.PremiumEntitlement.update(grant.id,{stripe_status:'checkout_expired'});
+        markCycle(index,open.id);
+      } else if(open.status==='complete') {
+        const subId=idOf(open.subscription);
+        if(!subId)return reply({error:'Your payment is being confirmed. Please refresh membership.'},409);
+        const access=await syncSubscription(entities,api,subId,true,LIVE_PRICE_ID);
+        if(terminal.has(access.stripe_status)) {
+          states.set(subId,access.stripe_status);
+          markCycle(index,subId);
+        } else {
+          return reply({error:'Your checkout is complete. Refresh membership or choose Manage subscription.'},409);
+        }
+      } else throw new Error('Unexpected checkout state');
     }
+    if([...states.values()].some(state=>!terminal.has(state)))
+      return reply({error:'Please finish or manage your existing membership before purchasing again.'},409);
     const grant=await prepareBillingGrant(entities,me,input.attempt,true,LIVE_PRICE_ID);
     if(grant.stripe_session_id)return reply({error:'This checkout expired. Please try again.',restart_checkout:true},409);
     const previous=grants.find(item=>/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||''));
@@ -122,7 +157,7 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
     } else {
       customer=await api('/customers','POST',{
         email:me.email,'metadata[user_id]':me.id,'metadata[app_id]':BILLING_APP_ID,
-      },'unleashed-live-customer-v1-'+me.id);
+      },await billingIdempotencyKey('customer',me.id));
     }
     assertCustomer(customer,me);
     await entities.PremiumEntitlement.update(grant.id,{stripe_customer_id:customer.id});
@@ -134,11 +169,13 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
       'subscription_data[metadata][plan]':'unleashed','subscription_data[metadata][entitlement_id]':grant.id,
       success_url:BILLING_RETURN_URL+'?unleashed_session={CHECKOUT_SESSION_ID}#discovery-filters',
       cancel_url:BILLING_RETURN_URL+'?unleashed_cancelled=1#discovery-filters',
-    },'unleashed-live-checkout-v1-'+grant.id);
+    },await billingIdempotencyKey('checkout',me.id,cycle));
     if(!validCheckout(session))throw new Error('Unexpected live checkout');
     await entities.PremiumEntitlement.update(grant.id,{stripe_session_id:session.id});
     return reply({url:session.url});
   } catch (error) {
+    if(error?.providerType==='idempotency_error'||error?.providerCode==='idempotency_key_in_use')
+      return reply({error:'A checkout is already opening for this account. Please wait a moment and try again.'},409);
     if(ownerSetup && typeof error?.providerMessage==='string') {
       return reply({error:('Stripe setup: '+error.providerMessage).slice(0,300)},502);
     }
