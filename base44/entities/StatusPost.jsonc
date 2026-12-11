@@ -44,7 +44,7 @@
     "expires_at": {
       "type": "string",
       "format": "date-time",
-      "description": "When this status expires (auto set to 1-4 hours)"
+      "description": "When this status expires (24 hours by default; shorter options: 1, 2, or 4 hours)"
     },
     "expiry_reminder_claim_until": {
       "type": "number",

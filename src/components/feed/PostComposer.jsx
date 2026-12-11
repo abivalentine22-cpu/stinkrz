@@ -21,12 +21,13 @@ const EXPIRY_OPTIONS = [
   { label: "1 hr", hours: 1 },
   { label: "2 hrs", hours: 2 },
   { label: "4 hrs", hours: 4 },
+  { label: "24 hrs", hours: 24 },
 ];
 
 export default function PostComposer({ myProfile, onPost }) {
   const [content, setContent] = useState("");
   const [selectedTag, setSelectedTag] = useState(null);
-  const [expiryHours, setExpiryHours] = useState(2);
+  const [expiryHours, setExpiryHours] = useState(24);
   const [posting, setPosting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(myProfile?.avatar_url || null);
@@ -86,9 +87,9 @@ export default function PostComposer({ myProfile, onPost }) {
         ))}
       </div>
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Expiry picker */}
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <span className="text-xs text-muted-foreground font-body mr-1">Expires in:</span>
           {EXPIRY_OPTIONS.map((opt) => (
             <button
