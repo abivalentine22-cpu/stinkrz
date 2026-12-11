@@ -17,7 +17,7 @@ const sub={id:'sub_member',livemode:true,status:'active',customer:'cus_member',m
  latest_invoice:{livemode:true,status:'paid',currency:'usd',amount_paid:599,parent:{subscription_details:{subscription:'sub_member'}}}};
 const session={id:'cs_live_paid',livemode:true,status:'complete',payment_status:'paid',mode:'subscription',client_reference_id:member.id,
  metadata:{app_id:app,user_id:member.id,plan:'unleashed',entitlement_id:grant.id},subscription:sub};
-function fixture({user=member,grants=[],liveEnabled=true,webhookReady=true,key='sk_live_unitOnly',pricePatch={},customerPatch={},sessionPatch={},subPatch={}}={}) {
+function fixture({user=member,grants=[],liveEnabled=true,webhookReady=true,key='sk_live_unitOnly',pricePatch={},customerPatch={},sessionPatch={},subPatch={},privateUserIds=[],privateUntil='2099-01-01T00:00:00Z'}={}) {
  const rows=structuredClone(grants),calls=[],writes=[],reads=[];
  const matches=(row,q)=>Object.entries(q).every(([k,v])=>typeof v==='object'&&v!==null?'$exists'in v?(row[k]!==undefined)===v.$exists:false:row[k]===v);
  const entity={
@@ -42,7 +42,7 @@ function fixture({user=member,grants=[],liveEnabled=true,webhookReady=true,key='
  return{calls,writes,reads,rows,async call(input){
   const r=await handleRequest(new Request('https://test.invalid',{method:'POST',body:JSON.stringify(input)}),{
    clientFactory:()=>({auth:{me:async()=>user},asServiceRole:{entities:{PremiumEntitlement:entity,User:{filter:async()=>[{id:member.id}]}}}}),
-   key,api,liveEnabled,webhookReady,
+   key,api,liveEnabled,webhookReady,privateUserIds,privateUntil,
   });
   return {status:r.status,body:await r.json()};
  }};
@@ -134,4 +134,23 @@ test('owner preparation creates live portal and webhook only, returns a private 
  assert.equal(f.calls.some(c=>c.path==='/checkout/sessions'),false);
  const webhook=f.calls.find(c=>c.path==='/webhook_endpoints'&&c.method==='POST');
  assert.equal(webhook.values.url,'https://stinkrz.com/functions/unleashedLiveWebhook');
+});
+
+test('temporary live checkout is limited to the server-selected account and cannot be enabled from a browser payload',async()=>{
+ const selected=fixture({liveEnabled:false,privateUserIds:['member']});
+ const allowed=await selected.call({action:'status'});
+ assert.equal(allowed.body.checkout_available,true);assert.equal(allowed.body.private_live_test,true);
+ assert.equal((await selected.call({action:'checkout',attempt:'private-live-test-12345'})).status,200);
+ for(const settings of [
+  {privateUserIds:['someone-else']},
+  {privateUserIds:['member'],privateUntil:'2000-01-01T00:00:00Z'},
+  {privateUserIds:['member'],privateUntil:'invalid'},
+  {privateUserIds:['member'],webhookReady:false},
+ ]){
+  const f=fixture({liveEnabled:false,...settings});
+  assert.equal((await f.call({action:'checkout',attempt:'private-live-test-12345'})).status,409);
+  assert.equal(f.calls.length,0);
+ }
+ const forged=fixture({liveEnabled:false});
+ assert.equal((await forged.call({action:'checkout',attempt:'private-live-test-12345',privateUserIds:['member']})).status,400);
 });

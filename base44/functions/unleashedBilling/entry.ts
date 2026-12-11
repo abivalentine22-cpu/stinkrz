@@ -2,7 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { createStripeApi } from '../../shared/stripeApi.ts';
 import { prepareBillingGrant, syncSubscription, BILLING_APP_ID } from '../../shared/unleashedBilling.ts';
 import { ensurePortalConfiguration, ensureWebhook, webhookUrl } from '../../shared/stripeSetup.ts';
-import { LIVE_PRICE_ID, LIVE_CHECKOUT_ENABLED, LIVE_WEBHOOK_READY, BILLING_RETURN_URL, BILLING_OWNER_ID } from '../../shared/unleashedLiveConfig.ts';
+import { LIVE_PRICE_ID, LIVE_CHECKOUT_ENABLED, LIVE_WEBHOOK_READY, LIVE_TEST_USER_IDS, LIVE_TEST_UNTIL, BILLING_RETURN_URL, BILLING_OWNER_ID } from '../../shared/unleashedLiveConfig.ts';
 
 const idOf=value=>typeof value==='string'?value:value?.id;
 const validCheckout=session=>session?.livemode===true && /^cs_live_[a-zA-Z0-9_]+$/.test(session.id) && typeof session.url==='string' && new URL(session.url).origin==='https://checkout.stripe.com';
@@ -15,10 +15,10 @@ async function ownGrants(entities,userId) {
   }
   throw new Error('Billing history is too large');
 }
-function safeStatus(grants, owner, enabled) {
+function safeStatus(grants, owner, enabled, privateTest=false) {
   const active=grants.find(grant=>grant.status==='active'&&Date.parse(grant.expires_at)>Date.now());
   const selected=active||grants[0];
-  return {amount:599,currency:'usd',interval:'month',checkout_available:enabled,is_owner:owner,
+  return {amount:599,currency:'usd',interval:'month',checkout_available:enabled,is_owner:owner,private_live_test:privateTest,
     active:!!active,expires_at:active?.expires_at||null,cancel_at_period_end:active?.cancel_at_period_end===true,
     can_manage:grants.some(grant=>/^cus_[a-zA-Z0-9]+$/.test(grant.stripe_customer_id||'')),
     payment_state:selected?.stripe_status||null};
@@ -27,7 +27,7 @@ function assertCustomer(customer, me) {
   if(customer?.livemode!==true || customer.deleted || customer.metadata?.user_id!==me.id || customer.metadata?.app_id!==BILLING_APP_ID)
     throw new Error('Billing customer mismatch');
 }
-export async function handleRequest(req,options={clientFactory:null,api:null,key:undefined,liveEnabled:LIVE_CHECKOUT_ENABLED,webhookReady:LIVE_WEBHOOK_READY}) {
+export async function handleRequest(req,options={clientFactory:null,api:null,key:undefined,liveEnabled:LIVE_CHECKOUT_ENABLED,webhookReady:LIVE_WEBHOOK_READY,privateUserIds:LIVE_TEST_USER_IDS,privateUntil:LIVE_TEST_UNTIL}) {
   const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
   let ownerSetup = false;
   try {
@@ -42,11 +42,12 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
     const owner=me.id===BILLING_OWNER_ID&&me.role==='admin';
     if(input.action==='prepareLive'&&!owner)return reply({error:'Owner setup only.'},403);
     ownerSetup = input.action==='prepareLive' && owner;
-    const enabled=options.liveEnabled===true&&options.webhookReady===true;
+    const privateTest=Array.isArray(options.privateUserIds)&&options.privateUserIds.includes(me.id)&&Date.parse(options.privateUntil)>Date.now();
+    const enabled=(options.liveEnabled===true||privateTest)&&options.webhookReady===true;
     if(input.action==='checkout'&&!enabled)return reply({error:'Unleashed purchases are not open yet.'},409);
     const entities=client.asServiceRole.entities;
     let grants=await ownGrants(entities,me.id);
-    if(input.action==='status')return reply(safeStatus(grants,owner,enabled));
+    if(input.action==='status')return reply(safeStatus(grants,owner,enabled,privateTest));
     const key=options.key??Deno.env.get('STRIPE_SECRET_KEY');
     if(!key||!/^(sk|rk)_live_/.test(key))return reply({error:'Live billing is not configured.'},503);
     const api=options.api||createStripeApi(key);
@@ -82,12 +83,12 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
         return reply({error:'This checkout is unavailable.'},403);
       const subscriptionId=idOf(session.subscription);
       if(session.status!=='complete'||session.payment_status!=='paid'||!subscriptionId)
-        return reply({...safeStatus(grants,owner,enabled),payment_verified:false});
+        return reply({...safeStatus(grants,owner,enabled,privateTest),payment_verified:false});
       const binding=grants.find(grant=>grant.id===session.metadata.entitlement_id);
       if(!binding||binding.stripe_session_id!==session.id)return reply({error:'This checkout is unavailable.'},403);
       const access=await syncSubscription(entities,api,subscriptionId,true,LIVE_PRICE_ID);
       grants=await ownGrants(entities,me.id);
-      return reply({...safeStatus(grants,owner,enabled),payment_verified:access.access_active===true});
+      return reply({...safeStatus(grants,owner,enabled,privateTest),payment_verified:access.access_active===true});
     }
     if(typeof input.attempt!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(input.attempt))return reply({error:'Invalid checkout attempt.'},400);
     // Existing memberships must be managed, rather than purchased a second time.

@@ -48,6 +48,7 @@ export default function UnleashedMembership() {
   const data=billing.data;
   return <div className="rounded-xl border border-border p-4 space-y-3">
     <p className="font-heading font-semibold">$5.99 USD / month</p>
+    {data?.private_live_test&&<p className="text-sm font-semibold">Private live test: this charges a real $5.99 and renews monthly until canceled. Only your selected test account can purchase while public sales are closed.</p>}
     <p className="text-sm text-muted-foreground">Private interest exclusions, Giving / Receiving / Both interest roles, and role-specific discovery filters.</p>
     {data?.active?<p className="text-sm text-primary">Unleashed is active. {data.cancel_at_period_end?"Access ends":"Renews"} {data.expires_at?new Date(data.expires_at).toLocaleDateString():"at the end of your billing period"}.</p>
       :<p className="text-sm">{data?.checkout_available?"Billed monthly. Renews automatically until canceled. Cancel future renewals through Manage subscription; paid access lasts through the billing period.":"Subscriptions are coming soon."}</p>}
