@@ -100,12 +100,18 @@ export default function Help() {
         </Accordion>
       </div>
 
+      <div className="bg-card border border-border rounded-2xl p-6 text-center mb-6">
+        <h3 className="font-heading font-semibold text-lg mb-2">Unleashed billing help</h3>
+        <p className="font-body text-sm text-muted-foreground mb-4">Questions about a payment, cancellation, or refund? Send a private request to Stinkrz support.</p>
+        <Link to="/report?topic=billing"><Button variant="outline">Contact billing support</Button></Link>
+      </div>
+
       {/* Support Stinkrz CTA */}
       <div className="bg-primary/5 border border-primary/25 rounded-2xl p-6 text-center mb-6">
         <Heart className="w-8 h-8 text-primary mx-auto mb-3" />
         <h3 className="font-heading font-semibold text-lg mb-2">Support Stinkrz</h3>
         <p className="font-body text-sm text-muted-foreground mb-4">
-          Stinkrz is free, but costs about $150/month to keep online. Chip in voluntarily to help cover costs — no premium perks, no dating advantages.
+          Stinkrz's core features are free, with optional Unleashed memberships. Running the app costs about $150/month. Chip in voluntarily to help cover costs — no premium perks, no dating advantages.
         </p>
         <Link to="/support">
           <Button className="font-body font-semibold gap-2">

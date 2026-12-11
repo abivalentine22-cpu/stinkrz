@@ -53,7 +53,7 @@ test('public checkout remains blocked before any provider or entity operations u
   assert.equal(r.status,409);assert.equal(f.calls.length,0);assert.equal(f.reads.length,0);
  }
  const config=await readFile('base44/shared/unleashedLiveConfig.ts','utf8');
- assert.match(config,/LIVE_CHECKOUT_ENABLED = false/);assert.match(config,/LIVE_WEBHOOK_READY = true/);
+ assert.match(config,/LIVE_CHECKOUT_ENABLED = true/);assert.match(config,/LIVE_WEBHOOK_READY = true/);
 });
 test('signed-out callers and other members cannot configure live billing or provide customer/price/identity overrides',async()=>{
  const absent=fixture({user:null});assert.equal((await absent.call({action:'status'})).status,401);assert.equal(absent.reads.length,0);
@@ -160,4 +160,13 @@ test('membership refresh reconciles only the signed-in account and works while p
  assert.equal(r.status,200);assert.equal(r.body.cancel_at_period_end,true);assert.equal(r.body.active,true);
  assert.equal(f.calls.some(c=>c.path.startsWith('/prices/')),false);
  assert.equal(f.calls.filter(c=>c.path.startsWith('/subscriptions/')).every(c=>c.path==='/subscriptions/sub_member'),true);
+});
+
+test('public launch makes checkout available to regular members without enabling owner setup privileges',async()=>{
+ const f=fixture({user:{id:'new-member',email:'new@example.com',role:'user'},liveEnabled:true});
+ const r=await f.call({action:'status'});
+ assert.equal(r.body.checkout_available,true);assert.equal(r.body.is_owner,false);assert.equal(r.body.private_live_test,false);
+ assert.equal((await f.call({action:'prepareLive'})).status,403);
+ const config=await readFile('base44/shared/unleashedLiveConfig.ts','utf8');
+ assert.match(config,/LIVE_TEST_USER_IDS = \[\]/);
 });

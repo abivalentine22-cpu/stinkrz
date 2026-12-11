@@ -40,7 +40,7 @@ export default function AdminReports() {
           </div>
           <div>
             <h1 className="font-heading text-2xl font-bold">Admin Reports</h1>
-            <p className="font-body text-sm text-muted-foreground">Review and moderate user reports</p>
+            <p className="font-body text-sm text-muted-foreground">Review user reports and billing requests</p>
           </div>
         </div>
       </motion.div>
@@ -70,7 +70,7 @@ export default function AdminReports() {
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-heading font-semibold text-sm">
-                        Report against: {report.reported_user_name || "Unknown"}
+                        {report.category === "billing" ? "Billing support request" : `Report against: ${report.reported_user_name || "Unknown"}`}
                       </span>
                       <Badge variant="outline" className={`text-[10px] border ${statusInfo.color}`}>
                         <StatusIcon className="w-3 h-3 mr-1" />

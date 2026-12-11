@@ -12,38 +12,51 @@ import { useLocation } from "react-router-dom";
 export default function ReportPage() {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const location = useLocation();
+  const billing = new URLSearchParams(location.search).get("topic") === "billing";
   const [form, setForm] = useState({
-    reported_user_name: location.state?.reportedName || "",
+    reported_user_name: billing ? "Stinkrz billing support" : location.state?.reportedName || "",
     reported_user_email: location.state?.reportedEmail || "",
-    reason: "",
+    reason: billing ? "Other" : "",
     details: "",
   });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    const user = await base44.auth.me();
-    // If no email was passed in (manual report), look up the real email by display name
-    let reportedEmail = form.reported_user_email;
-    if (!reportedEmail && form.reported_user_name) {
-      const matches = await base44.entities.ScentProfile.filter({ display_name: form.reported_user_name });
-      reportedEmail = matches[0]?.user_email;
-    }
-    if (!reportedEmail) {
+    setError("");
+    try {
+      const user = await base44.auth.me();
+      if (!user?.email) throw new Error("Please sign in to send a request.");
+      let reportedEmail = billing ? user.email : form.reported_user_email;
+      if (!billing && !reportedEmail && form.reported_user_name) {
+        const matches = await base44.entities.ScentProfile.filter({ display_name: form.reported_user_name });
+        reportedEmail = matches[0]?.user_email;
+      }
+      if (!reportedEmail) {
+        setError("That profile could not be found. Please open the report from their profile.");
+        return;
+      }
+      if (billing && form.details.trim().length < 10) {
+        setError("Please describe the billing issue in at least 10 characters.");
+        return;
+      }
+      await base44.entities.Report.create({
+        reporter_email: user.email,
+        reported_user_email: reportedEmail,
+        reported_user_name: billing ? "Stinkrz billing support" : form.reported_user_name,
+        category: billing ? "billing" : "moderation",
+        reason: billing ? "Other" : form.reason,
+        details: form.details.trim(),
+        status: "pending",
+      });
+      setSubmitted(true);
+    } catch {
+      setError("Your request could not be sent. Please try again.");
+    } finally {
       setLoading(false);
-      return;
     }
-    await base44.entities.Report.create({
-      reporter_email: user?.email || "anonymous",
-      reported_user_email: reportedEmail,
-      reported_user_name: form.reported_user_name,
-      reason: form.reason,
-      details: form.details,
-      status: "pending",
-    });
-    setLoading(false);
-    setSubmitted(true);
   };
 
   if (submitted) {
@@ -51,9 +64,9 @@ export default function ReportPage() {
       <div className="max-w-md mx-auto px-4 py-20 text-center">
         <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
           <CheckCircle className="w-16 h-16 text-primary mx-auto mb-4" />
-          <h1 className="font-heading text-2xl font-bold mb-2">Report Submitted</h1>
+          <h1 className="font-heading text-2xl font-bold mb-2">{billing ? "Billing Request Sent" : "Report Submitted"}</h1>
           <p className="font-body text-muted-foreground">
-            Thank you for helping keep Stinkrz safe. Our team will review your report within 24 hours.
+            {billing ? "Your billing request is available to Stinkrz support for review." : "Thank you for helping keep Stinkrz safe. Our team will review your report within 24 hours."}
           </p>
         </motion.div>
       </div>
@@ -68,13 +81,14 @@ export default function ReportPage() {
             <Shield className="w-6 h-6 text-destructive" />
           </div>
           <div>
-            <h1 className="font-heading text-2xl font-bold">Report a User</h1>
-            <p className="font-body text-sm text-muted-foreground">Help us keep the community safe</p>
+            <h1 className="font-heading text-2xl font-bold">{billing ? "Billing Support" : "Report a User"}</h1>
+            <p className="font-body text-sm text-muted-foreground">{billing ? "Ask about a charge, cancellation, or refund. Do not include card numbers or passwords." : "Help us keep the community safe"}</p>
           </div>
         </div>
       </motion.div>
 
       <form onSubmit={handleSubmit} className="space-y-5">
+        {!billing && <>
         <div className="space-y-2">
           <Label className="font-body text-sm">Username of person you're reporting</Label>
           <Input
@@ -104,9 +118,13 @@ export default function ReportPage() {
           </Select>
         </div>
 
+        </>}
         <div className="space-y-2">
-          <Label className="font-body text-sm">Details (optional)</Label>
+          <Label className="font-body text-sm">{billing ? "Billing issue" : "Details (optional)"}</Label>
           <Textarea
+            required={billing}
+            minLength={billing ? 10 : undefined}
+            maxLength={5000}
             value={form.details}
             onChange={(e) => setForm({ ...form, details: e.target.value })}
             placeholder="Tell us what happened..."
@@ -114,9 +132,10 @@ export default function ReportPage() {
           />
         </div>
 
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" disabled={loading || !form.reason || !form.reported_user_name} className="w-full gap-2 font-body font-semibold">
           <Send className="w-4 h-4" />
-          {loading ? "Submitting..." : "Submit Report"}
+          {loading ? "Submitting..." : billing ? "Send Billing Request" : "Submit Report"}
         </Button>
       </form>
     </div>

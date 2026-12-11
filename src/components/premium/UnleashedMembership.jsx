@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { base44 } from "@/api/base44Client";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import { createCheckoutAttempt, checkoutErrorMessage } from "@/lib/unleashedCheckout";
 
@@ -68,6 +69,7 @@ export default function UnleashedMembership() {
         <Button variant="outline" disabled={busy} onClick={()=>run("refresh")}>Refresh membership</Button>
       </>}
     </div>
+    <Link to="/report?topic=billing" className="inline-block text-xs text-primary underline">Billing help and refund requests</Link>
     {data?.is_owner&&<details className="text-sm border-t border-border pt-3 space-y-3">
       <summary className="cursor-pointer font-semibold">Owner: prepare live billing</summary>
       <p className="text-xs text-muted-foreground mt-3">Creates subscription-management settings and registers the live payment webhook. This does not open purchases or charge a card.</p>

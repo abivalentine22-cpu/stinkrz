@@ -38,6 +38,14 @@
     },
     "admin_notes": {
       "type": "string"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "moderation",
+        "billing"
+      ],
+      "default": "moderation"
     }
   },
   "required": [
