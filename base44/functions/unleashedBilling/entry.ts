@@ -1,0 +1,132 @@
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { createStripeApi } from '../../shared/stripeApi.ts';
+import { prepareBillingGrant, syncSubscription, BILLING_APP_ID } from '../../shared/unleashedBilling.ts';
+import { ensurePortalConfiguration, ensureWebhook, webhookUrl } from '../../shared/stripeSetup.ts';
+import { LIVE_PRICE_ID, LIVE_CHECKOUT_ENABLED, LIVE_WEBHOOK_READY, BILLING_RETURN_URL, BILLING_OWNER_ID } from '../../shared/unleashedLiveConfig.ts';
+
+const idOf=value=>typeof value==='string'?value:value?.id;
+const validCheckout=session=>session?.livemode===true && /^cs_live_[a-zA-Z0-9_]+$/.test(session.id) && typeof session.url==='string' && new URL(session.url).origin==='https://checkout.stripe.com';
+async function ownGrants(entities,userId) {
+  const result=[];
+  for(let skip=0;skip<5000;skip+=100) {
+    const page=await entities.PremiumEntitlement.filter({user_id:userId,source:'stripe',livemode:true},'-updated_date',100,skip);
+    result.push(...page);
+    if(page.length<100)return result;
+  }
+  throw new Error('Billing history is too large');
+}
+function safeStatus(grants, owner, enabled) {
+  const active=grants.find(grant=>grant.status==='active'&&Date.parse(grant.expires_at)>Date.now());
+  const selected=active||grants[0];
+  return {amount:599,currency:'usd',interval:'month',checkout_available:enabled,is_owner:owner,
+    active:!!active,expires_at:active?.expires_at||null,cancel_at_period_end:active?.cancel_at_period_end===true,
+    can_manage:grants.some(grant=>/^cus_[a-zA-Z0-9]+$/.test(grant.stripe_customer_id||'')),
+    payment_state:selected?.stripe_status||null};
+}
+function assertCustomer(customer, me) {
+  if(customer?.livemode!==true || customer.deleted || customer.metadata?.user_id!==me.id || customer.metadata?.app_id!==BILLING_APP_ID)
+    throw new Error('Billing customer mismatch');
+}
+export async function handleRequest(req,options={clientFactory:null,api:null,key:undefined,liveEnabled:LIVE_CHECKOUT_ENABLED,webhookReady:LIVE_WEBHOOK_READY}) {
+  const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+  try {
+    const client=(options.clientFactory||createClientFromRequest)(req);
+    const me=await client.auth.me().catch(error=>{if((error.status??error.response?.status)===401)return null;throw error});
+    if(!me?.id||!me?.email)return reply({error:'Please sign in to manage Unleashed.'},401);
+    if(req.method!=='POST')return reply({error:'Use POST.'},405);
+    const input=await req.json().catch(()=>null);
+    if(!input||!['status','checkout','verify','portal','prepareLive'].includes(input.action) ||
+      Object.keys(input).some(key=>!['action','attempt','session_id'].includes(key)))
+      return reply({error:'Invalid billing request.'},400);
+    const owner=me.id===BILLING_OWNER_ID&&me.role==='admin';
+    if(input.action==='prepareLive'&&!owner)return reply({error:'Owner setup only.'},403);
+    const enabled=options.liveEnabled===true&&options.webhookReady===true;
+    if(input.action==='checkout'&&!enabled)return reply({error:'Unleashed purchases are not open yet.'},409);
+    const entities=client.asServiceRole.entities;
+    let grants=await ownGrants(entities,me.id);
+    if(input.action==='status')return reply(safeStatus(grants,owner,enabled));
+    const key=options.key??Deno.env.get('STRIPE_SECRET_KEY');
+    if(!key||!/^(sk|rk)_live_/.test(key))return reply({error:'Live billing is not configured.'},503);
+    const api=options.api||createStripeApi(key);
+    const price=await api('/prices/'+LIVE_PRICE_ID);
+    if(price.id!==LIVE_PRICE_ID||price.livemode!==true||price.active!==true||price.unit_amount!==599||price.currency!=='usd'||
+      price.recurring?.interval!=='month'||price.recurring?.interval_count!==1)
+      return reply({error:'The $5.99 monthly membership price could not be verified.'},503);
+    if(input.action==='prepareLive') {
+      await ensurePortalConfiguration(api);
+      const webhook=await ensureWebhook(api,webhookUrl(req,'unleashedLiveWebhook'),true);
+      return reply({...webhook,portal_ready:true,checkout_available:false});
+    }
+    if(input.action==='portal') {
+      const grant=grants.find(item=>/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||''));
+      if(!grant)return reply({error:'No paid membership was found for this account.'},404);
+      const customer=await api('/customers/'+grant.stripe_customer_id);
+      assertCustomer(customer,me);
+      const configuration=await ensurePortalConfiguration(api);
+      const portal=await api('/billing_portal/sessions','POST',{
+        customer:customer.id,configuration,return_url:BILLING_RETURN_URL+'#discovery-filters',
+      });
+      if(portal.customer!==customer.id||portal.livemode===false||typeof portal.url!=='string'||new URL(portal.url).origin!=='https://billing.stripe.com')
+        throw new Error('Unexpected subscription management URL');
+      return reply({url:portal.url});
+    }
+    if(input.action==='verify') {
+      if(typeof input.session_id!=='string'||!/^cs_live_[a-zA-Z0-9_]{1,240}$/.test(input.session_id))return reply({error:'Invalid checkout session.'},400);
+      const session=await api('/checkout/sessions/'+input.session_id,'GET',{'expand[0]':'subscription'});
+      if(session.livemode!==true||session.client_reference_id!==me.id||session.mode!=='subscription'||
+        session.metadata?.app_id!==BILLING_APP_ID||session.metadata?.user_id!==me.id||session.metadata?.plan!=='unleashed')
+        return reply({error:'This checkout is unavailable.'},403);
+      const subscriptionId=idOf(session.subscription);
+      if(session.status!=='complete'||session.payment_status!=='paid'||!subscriptionId)
+        return reply({...safeStatus(grants,owner,enabled),payment_verified:false});
+      const binding=grants.find(grant=>grant.id===session.metadata.entitlement_id);
+      if(!binding||binding.stripe_session_id!==session.id)return reply({error:'This checkout is unavailable.'},403);
+      const access=await syncSubscription(entities,api,subscriptionId,true,LIVE_PRICE_ID);
+      grants=await ownGrants(entities,me.id);
+      return reply({...safeStatus(grants,owner,enabled),payment_verified:access.access_active===true});
+    }
+    if(typeof input.attempt!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(input.attempt))return reply({error:'Invalid checkout attempt.'},400);
+    // Existing memberships must be managed, rather than purchased a second time.
+    const possible=grants.filter(grant=>grant.stripe_subscription_id&&grant.stripe_status!=='canceled');
+    if(possible.length>5)return reply({error:'Please manage your existing membership.'},409);
+    for(const grant of possible) {
+      const sub=await api('/subscriptions/'+grant.stripe_subscription_id);
+      if(sub.livemode!==true||sub.metadata?.user_id!==me.id||sub.metadata?.app_id!==BILLING_APP_ID)throw new Error('Subscription ownership mismatch');
+      if(sub.status!=='canceled'&&sub.status!=='incomplete_expired')return reply({error:'You already have a membership. Choose Manage subscription.'},409);
+    }
+    const pending=grants.filter(grant=>grant.stripe_session_id&&!grant.stripe_subscription_id).slice(0,5);
+    for(const grant of pending) {
+      const open=await api('/checkout/sessions/'+grant.stripe_session_id);
+      if(open.livemode!==true||open.client_reference_id!==me.id||open.metadata?.entitlement_id!==grant.id)throw new Error('Checkout ownership mismatch');
+      if(open.status==='open'&&validCheckout(open))return reply({url:open.url});
+      if(open.status==='complete')return reply({error:'Your payment is being confirmed. Please refresh Settings.'},409);
+    }
+    const grant=await prepareBillingGrant(entities,me,input.attempt,true,LIVE_PRICE_ID);
+    const previous=grants.find(item=>/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||''));
+    let customer;
+    if(grant.stripe_customer_id||previous?.stripe_customer_id) {
+      customer=await api('/customers/'+(grant.stripe_customer_id||previous.stripe_customer_id));
+    } else {
+      customer=await api('/customers','POST',{
+        email:me.email,'metadata[user_id]':me.id,'metadata[app_id]':BILLING_APP_ID,
+      },'unleashed-live-customer-v1-'+me.id);
+    }
+    assertCustomer(customer,me);
+    await entities.PremiumEntitlement.update(grant.id,{stripe_customer_id:customer.id});
+    const session=await api('/checkout/sessions','POST',{
+      mode:'subscription',customer:customer.id,client_reference_id:me.id,
+      'allowed_payment_method_types[0]':'card','line_items[0][price]':LIVE_PRICE_ID,'line_items[0][quantity]':1,
+      'metadata[app_id]':BILLING_APP_ID,'metadata[user_id]':me.id,'metadata[plan]':'unleashed','metadata[entitlement_id]':grant.id,
+      'subscription_data[metadata][app_id]':BILLING_APP_ID,'subscription_data[metadata][user_id]':me.id,
+      'subscription_data[metadata][plan]':'unleashed','subscription_data[metadata][entitlement_id]':grant.id,
+      success_url:BILLING_RETURN_URL+'?unleashed_session={CHECKOUT_SESSION_ID}#discovery-filters',
+      cancel_url:BILLING_RETURN_URL+'?unleashed_cancelled=1#discovery-filters',
+    },'unleashed-live-checkout-v1-'+grant.id);
+    if(!validCheckout(session))throw new Error('Unexpected live checkout');
+    await entities.PremiumEntitlement.update(grant.id,{stripe_session_id:session.id});
+    return reply({url:session.url});
+  } catch {
+    return reply({error:'Billing could not finish. Please try again or contact Stinkrz support.'},502);
+  }
+}
+export default async function(req) {return handleRequest(req);}

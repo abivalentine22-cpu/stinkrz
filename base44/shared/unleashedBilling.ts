@@ -13,13 +13,13 @@ export function subscriptionIdFromEvent(event) {
   return objectId(object?.subscription) || objectId(object?.parent?.subscription_details?.subscription);
 }
 
-export async function prepareTestGrant(entities, me, attempt) {
-  const query = { user_id: me.id, source: 'stripe_test', checkout_attempt: attempt };
+export async function prepareBillingGrant(entities, me, attempt, livemode, priceId) {
+  const query = { user_id: me.id, source: livemode ? 'stripe' : 'stripe_test', checkout_attempt: attempt };
   let rows = await entities.PremiumEntitlement.filter(query, 'created_date', 1);
   if (!rows.length) {
     await entities.PremiumEntitlement.create({
       ...query, plan: 'unleashed', status: 'inactive', expires_at: epoch,
-      livemode: false, stripe_price_id: TEST_PRICE_ID, billing_revision: 0,
+      livemode, stripe_price_id: priceId, billing_revision: 0,
     });
     // A retry uses the same binding and therefore the same Stripe request.
     rows = await entities.PremiumEntitlement.filter(query, 'created_date', 1);
@@ -27,6 +27,8 @@ export async function prepareTestGrant(entities, me, attempt) {
   if (!rows[0]?.id || rows[0].user_id !== me.id) throw new Error('Billing binding unavailable');
   return rows[0];
 }
+
+export const prepareTestGrant = (entities, me, attempt) => prepareBillingGrant(entities, me, attempt, false, TEST_PRICE_ID);
 
 function validateSubscription(sub, grant, expectedLive, priceId) {
   const meta = sub?.metadata;

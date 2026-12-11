@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { createStripeApi } from '../../shared/stripeApi.ts';
-import { prepareTestGrant, syncSubscription, BILLING_EVENTS } from '../../shared/unleashedBilling.ts';
+import { ensureWebhook, webhookUrl } from '../../shared/stripeSetup.ts';
+import { prepareTestGrant, syncSubscription } from '../../shared/unleashedBilling.ts';
 
 const OWNER_ID = '69faa8a3ff7324c96aef6557';
 const PRICE_ID = 'price_1UlK5yRUuJygTlgaC6JHLCJR';
@@ -36,25 +37,7 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
     if (input.action === 'status') return reply({ test_mode: true, amount: 599, currency: 'usd', interval: 'month' });
     if (input.action === 'setupWebhook') {
       phase = 'webhook_setup';
-      const appUrl = req.headers.get('X-Base44-App-Url');
-      let origin = new URL(RETURN_URL).origin;
-      if (appUrl) {
-        const candidate = new URL(appUrl).origin;
-        if (['https://stinkrz.com', 'https://find-your-stink.base44.app'].includes(candidate)) origin = candidate;
-      }
-      const endpointUrl = origin + '/functions/unleashedStripeWebhook';
-      const existing = await api('/webhook_endpoints', 'GET', { limit: 100 });
-      if (!Array.isArray(existing.data)) throw new Error('Webhook lookup failed');
-      const match = existing.data.find(endpoint => endpoint.url === endpointUrl && endpoint.livemode === false && endpoint.status === 'enabled');
-      if (match) return reply({ test_mode: true, endpoint_exists: true, endpoint_url: endpointUrl });
-      if (existing.has_more) return reply({ error: 'Please configure the webhook from your Stripe dashboard.' }, 409);
-      const values = { url: endpointUrl, 'metadata[app_id]': APP_ID, 'metadata[purpose]': 'unleashed_test' };
-      BILLING_EVENTS.forEach((event, index) => { values['enabled_events[' + index + ']'] = event; });
-      const endpoint = await api('/webhook_endpoints', 'POST', values, 'unleashed-test-webhook-setup-v1-' + new URL(endpointUrl).hostname);
-      if (endpoint.livemode !== false || endpoint.url !== endpointUrl || typeof endpoint.secret !== 'string' || !/^whsec_[a-zA-Z0-9]+$/.test(endpoint.secret))
-        return reply({ error: 'The test webhook signing secret was not returned. Open Stripe to copy its signing secret.' }, 502);
-      // Returned only to the authenticated owner over HTTPS; never logged or persisted in the browser.
-      return reply({ test_mode: true, endpoint_exists: false, endpoint_url: endpointUrl, signing_secret: endpoint.secret });
+      return reply(await ensureWebhook(api, webhookUrl(req, 'unleashedStripeWebhook'), false));
     }
     if (input.action === 'checkout') {
       if (typeof input.attempt !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(input.attempt))
