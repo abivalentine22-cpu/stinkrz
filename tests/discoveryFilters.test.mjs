@@ -126,6 +126,7 @@ test('map refreshes use filtered results, remove newly excluded profiles, and ke
 
 function roleFilterFixture(){
  const f=fixture();
+ f.data.PremiumEntitlement=f.data.PremiumEntitlement.map(grant=>({...grant}));
  f.data.DiscoveryPreference[0].excluded_tags=[];
  f.data.ScentProfile=f.data.ScentProfile.filter(p=>p.id==='mine');
  for(const role of ['giving','receiving','both','unspecified']){
