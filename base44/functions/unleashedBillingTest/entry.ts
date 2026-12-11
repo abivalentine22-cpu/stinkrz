@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
+import { prepareTestGrant, syncSubscription } from '../../shared/unleashedBilling.ts';
 
 const OWNER_ID = '69faa8a3ff7324c96aef6557';
 const PRICE_ID = 'price_1UlK5yRUuJygTlgaC6JHLCJR';
@@ -59,6 +60,8 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
     if (input.action === 'checkout') {
       if (typeof input.attempt !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(input.attempt))
         return reply({ error: 'Invalid checkout attempt.' }, 400);
+      phase = 'billing_binding';
+      const grant = await prepareTestGrant(client.asServiceRole.entities, me, input.attempt);
       phase = 'checkout_creation';
       const session = await api('/checkout/sessions', 'POST', {
         mode: 'subscription',
@@ -70,15 +73,18 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
         'metadata[app_id]': APP_ID,
         'metadata[plan]': 'unleashed',
         'metadata[user_id]': me.id,
+        'metadata[entitlement_id]': grant.id,
         'subscription_data[metadata][app_id]': APP_ID,
         'subscription_data[metadata][plan]': 'unleashed',
         'subscription_data[metadata][user_id]': me.id,
+        'subscription_data[metadata][entitlement_id]': grant.id,
         success_url: RETURN_URL + '?unleashed_test_session={CHECKOUT_SESSION_ID}#discovery-filters',
         cancel_url: RETURN_URL + '?unleashed_test_cancelled=1#discovery-filters',
-      }, 'unleashed-test-v2-' + me.id + '-' + input.attempt);
+      }, 'unleashed-test-v3-' + me.id + '-' + input.attempt);
       if (session.livemode !== false || !/^cs_test_/.test(session.id) ||
           typeof session.url !== 'string' || new URL(session.url).origin !== 'https://checkout.stripe.com')
         return reply({ error: 'Stripe did not return a test checkout.' }, 502);
+      await client.asServiceRole.entities.PremiumEntitlement.update(grant.id, { stripe_session_id: session.id });
       return reply({ test_mode: true, url: session.url });
     }
     if (typeof input.session_id !== 'string' || !/^cs_test_[a-zA-Z0-9_]{1,240}$/.test(input.session_id))
@@ -107,9 +113,11 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
         if (canceled.id !== sub.id || canceled.livemode !== false || canceled.status !== 'canceled')
           return reply({ error: 'Test cancellation has not been confirmed. Check again.' }, 502);
       }
-      return reply({ test_mode: true, verified: false, paid, status: 'canceled' });
+      const access = sub.metadata?.entitlement_id ? await syncSubscription(client.asServiceRole.entities, api, sub.id, false, PRICE_ID) : null;
+      return reply({ test_mode: true, verified: false, paid, status: 'canceled', access });
     }
-    return reply({ test_mode: true, verified: paid && sub.status === 'active', paid, status: sub.status });
+    const access = sub.metadata?.entitlement_id ? await syncSubscription(client.asServiceRole.entities, api, sub.id, false, PRICE_ID) : null;
+    return reply({ test_mode: true, verified: paid && sub.status === 'active', paid, status: sub.status, access });
   } catch (error) {
     // Never log keys, payloads, URLs, email addresses or raw provider errors.
     const providerStatus = Number.isInteger(error?.providerStatus) ? error.providerStatus : null;

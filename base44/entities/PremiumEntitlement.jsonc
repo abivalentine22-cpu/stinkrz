@@ -21,6 +21,47 @@
     "expires_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "manual",
+        "stripe",
+        "stripe_test"
+      ],
+      "description": "Server-owned grant source; test grants never unlock real memberships"
+    },
+    "livemode": {
+      "type": "boolean"
+    },
+    "stripe_price_id": {
+      "type": "string"
+    },
+    "stripe_subscription_id": {
+      "type": "string"
+    },
+    "stripe_customer_id": {
+      "type": "string"
+    },
+    "stripe_session_id": {
+      "type": "string"
+    },
+    "checkout_attempt": {
+      "type": "string"
+    },
+    "stripe_status": {
+      "type": "string"
+    },
+    "cancel_at_period_end": {
+      "type": "boolean",
+      "default": false
+    },
+    "billing_revision": {
+      "type": "integer",
+      "default": 0
+    },
+    "last_stripe_event_id": {
+      "type": "string"
     }
   },
   "required": [
