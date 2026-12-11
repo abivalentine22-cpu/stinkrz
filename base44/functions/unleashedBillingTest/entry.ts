@@ -8,6 +8,7 @@ const headers = { 'Cache-Control': 'no-store' };
 
 export async function handleRequest(req, options = { clientFactory: null, key: undefined, api: null }) {
   const reply = (body, status = 200) => Response.json(body, { status, headers });
+  let phase = 'authentication';
   try {
     const client = (options.clientFactory || createClientFromRequest)(req);
     const me = await client.auth.me().catch(error => {
@@ -36,9 +37,14 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
         ...(method === 'POST' ? { body: params.toString() } : {}),
         signal: AbortSignal.timeout(15000),
       });
-      if (!response.ok) throw new Error('Stripe test request failed');
+      if (!response.ok) {
+        const details = await response.json().catch(() => ({}));
+        const safeCode = typeof details.error?.code === 'string' && /^[a-z_]{1,80}$/.test(details.error.code) ? details.error.code : 'request_failed';
+        throw Object.assign(new Error('Stripe test request failed'), { providerStatus: response.status, providerCode: safeCode });
+      }
       return response.json();
     });
+    phase = 'price_lookup';
     const price = await api('/prices/' + PRICE_ID);
     if (price.id !== PRICE_ID || price.livemode !== false || price.active !== true ||
         price.unit_amount !== 599 || price.currency !== 'usd' ||
@@ -48,6 +54,7 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
     if (input.action === 'checkout') {
       if (typeof input.attempt !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(input.attempt))
         return reply({ error: 'Invalid checkout attempt.' }, 400);
+      phase = 'checkout_creation';
       const session = await api('/checkout/sessions', 'POST', {
         mode: 'subscription',
         'payment_method_types[0]': 'card',
@@ -71,6 +78,7 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
     }
     if (typeof input.session_id !== 'string' || !/^cs_test_[a-zA-Z0-9_]{1,240}$/.test(input.session_id))
       return reply({ error: 'Invalid test session.' }, 400);
+    phase = 'payment_verification';
     const session = await api('/checkout/sessions/' + encodeURIComponent(input.session_id), 'GET', { 'expand[0]': 'subscription' });
     if (session.id !== input.session_id || session.livemode !== false ||
         session.mode !== 'subscription' || session.client_reference_id !== me.id ||
@@ -89,6 +97,7 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
     if (input.action === 'cancel') {
       if (!paid) return reply({ error: 'Complete the test payment first.' }, 409);
       if (sub.status !== 'canceled') {
+        phase = 'test_cancellation';
         const canceled = await api('/subscriptions/' + sub.id, 'DELETE');
         if (canceled.id !== sub.id || canceled.livemode !== false || canceled.status !== 'canceled')
           return reply({ error: 'Test cancellation has not been confirmed. Check again.' }, 502);
@@ -96,8 +105,12 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
       return reply({ test_mode: true, verified: false, paid, status: 'canceled' });
     }
     return reply({ test_mode: true, verified: paid && sub.status === 'active', paid, status: sub.status });
-  } catch {
-    return reply({ error: 'Stripe test checkout is unavailable. Please retry.' }, 502);
+  } catch (error) {
+    // Never log keys, payloads, URLs, email addresses or raw provider errors.
+    const providerStatus = Number.isInteger(error?.providerStatus) ? error.providerStatus : null;
+    const providerCode = typeof error?.providerCode === 'string' && /^[a-z_]{1,80}$/.test(error.providerCode) ? error.providerCode : 'request_failed';
+    console.warn('Unleashed test failure', JSON.stringify({ phase, providerStatus, providerCode }));
+    return reply({ error: 'The Stripe test could not finish (' + phase + ': ' + providerCode + '). Please share this message with Rowan.' }, 502);
   }
 }
 
