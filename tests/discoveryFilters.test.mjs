@@ -187,3 +187,11 @@ test('role exclusion inputs reject malformed data and free callers cannot save t
  f.data.PremiumEntitlement=[];
  assert.equal((await f.invoke('saveDiscoveryPreferences',{data:{enabled:true,excluded_tags:[],excluded_roles:[{tag:'Water Sports',role:'giving'}]}})).status,403);
 });
+test('Stripe test grants never unlock real features, and canceling an older live subscription cannot revoke another active one',async()=>{
+ const testGrant={...grant,source:'stripe_test',livemode:false,stripe_subscription_id:'sub_test'};
+ assert.equal((await fixture({entitlements:[testGrant]}).invoke('discoveryPreferences')).body.result.active,false);
+ const oldCanceled={...grant,id:'old',source:'stripe',livemode:true,stripe_subscription_id:'sub_old',status:'inactive'};
+ const currentPaid={...grant,id:'new',source:'stripe',livemode:true,stripe_subscription_id:'sub_new'};
+ assert.equal((await fixture({entitlements:[oldCanceled,currentPaid]}).invoke('discoveryPreferences')).body.result.active,true);
+ assert.equal((await fixture({entitlements:[{...currentPaid,livemode:false}]}).invoke('discoveryPreferences')).body.result.active,false);
+});

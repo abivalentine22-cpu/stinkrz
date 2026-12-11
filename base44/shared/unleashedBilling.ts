@@ -37,6 +37,7 @@ function validateSubscription(sub, grant, expectedLive, priceId) {
     grant.plan === 'unleashed' && grant.source === (expectedLive ? 'stripe' : 'stripe_test') &&
     grant.livemode === expectedLive && grant.stripe_price_id === priceId &&
     (!grant.stripe_subscription_id || grant.stripe_subscription_id === sub.id) &&
+    (!grant.stripe_customer_id || grant.stripe_customer_id === objectId(sub.customer)) &&
     Array.isArray(items) && items.length === 1 && !sub.items.has_more &&
     items[0].price?.id === priceId && items[0].quantity === 1;
 }
@@ -70,11 +71,11 @@ export async function syncSubscription(entities, api, subscriptionId, expectedLi
     const grants = await entities.PremiumEntitlement.filter({ id: grantId }, undefined, 1);
     const grant = grants[0];
     if (!grant) return { ignored: true }; // Deleted accounts must never be recreated.
-    if (!validateSubscription(first, grant, expectedLive, priceId)) throw new Error('Subscription binding mismatch');
+    if (first.id !== subscriptionId || !validateSubscription(first, grant, expectedLive, priceId)) throw new Error('Subscription binding mismatch');
     const users = await entities.User.filter({ id: grant.user_id }, undefined, 1);
     if (users[0]?.id !== grant.user_id) return { ignored: true };
     const sub = await api('/subscriptions/' + subscriptionId, 'GET', { 'expand[0]': 'latest_invoice' });
-    if (!validateSubscription(sub, grant, expectedLive, priceId)) throw new Error('Subscription binding mismatch');
+    if (sub.id !== subscriptionId || !validateSubscription(sub, grant, expectedLive, priceId)) throw new Error('Subscription binding mismatch');
     const state = paidSubscriptionState(sub, now);
     const revision = Number.isInteger(grant.billing_revision) ? grant.billing_revision : 0;
     const update = await entities.PremiumEntitlement.updateMany({
