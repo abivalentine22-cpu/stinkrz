@@ -16,6 +16,33 @@
       },
       "maxItems": 100,
       "default": []
+    },
+    "excluded_roles": {
+      "type": "array",
+      "default": [],
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "giving",
+              "receiving",
+              "both"
+            ]
+          }
+        },
+        "required": [
+          "tag",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Private exclusions matching a specific published interest role"
     }
   },
   "required": [

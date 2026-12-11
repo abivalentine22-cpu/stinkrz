@@ -67,6 +67,17 @@ async function withInterestRoles(entities, rows, viewer) {
     return safe;
   });
 }
+function cleanExcludedRoles(value) {
+  if (!Array.isArray(value) || value.length > 100) fail('Invalid role exclusions', 400);
+  const unique = new Map();
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !['tag','role'].includes(key)) || typeof item.tag !== 'string' || item.tag.length > 80 || !['giving','receiving','both'].includes(item.role)) fail('Invalid role exclusion', 400);
+    const tag = canonicalTags([item.tag])[0];
+    if (!INTEREST_ROLE_TAGS.includes(tag)) fail('Role filters are unavailable for this interest', 400);
+    unique.set(JSON.stringify([tag, item.role]), { tag, role: item.role });
+  }
+  return [...unique.values()];
+}
 async function discoveryState(entities, me) {
   if (!me.id) fail('Sign in again to load discovery preferences', 401);
   const [preferences, entitlements] = await Promise.all([
@@ -77,15 +88,21 @@ async function discoveryState(entities, me) {
   const preview = isOwnerAdmin(me);
   const active = preview || (entitlement?.user_id === me.id && activeEntitlement(entitlement));
   const preference = preferences[0]?.user_id === me.id ? preferences[0] : null;
-  return { active, preview, enabled: preference?.enabled === true, excluded_tags: canonicalTags(preference?.excluded_tags), preference };
+  return { active, preview, enabled: preference?.enabled === true, excluded_tags: canonicalTags(preference?.excluded_tags), excluded_roles: cleanExcludedRoles(preference?.excluded_roles || []), preference };
 }
 function applyDiscovery(rows, me, state) {
-  if (!state.active || !state.enabled || !state.excluded_tags.length) return rows;
+  if (!state.active || !state.enabled || (!state.excluded_tags.length && !state.excluded_roles.length)) return rows;
   const excluded = new Set(state.excluded_tags);
-  return rows.filter(row => row.user_email === me.email || !canonicalTags([...(row.fetishes || []), ...(row.sex_kink_tags || [])]).some(tag => excluded.has(tag)));
+  const roles = new Set(state.excluded_roles.map(item => JSON.stringify([item.tag, item.role])));
+  return rows.filter(row => {
+    if (row.user_email === me.email) return true;
+    if (canonicalTags([...(row.fetishes || []), ...(row.sex_kink_tags || [])]).some(tag => excluded.has(tag))) return false;
+    // Only match published roles. Unspecified or inactive premium roles stay visible.
+    return row.interest_roles_active !== true || !(row.interest_roles || []).some(item => roles.has(JSON.stringify([item.tag, item.role])));
+  });
 }
 function discoveryResponse(state) {
-  return { active: state.active, preview: state.preview, enabled: state.enabled, excluded_tags: state.excluded_tags, available_tags: DISCOVERY_OPTIONS, role_tags: INTEREST_ROLE_TAGS };
+  return { active: state.active, preview: state.preview, enabled: state.enabled, excluded_tags: state.excluded_tags, excluded_roles: state.excluded_roles, available_tags: DISCOVERY_OPTIONS, role_tags: INTEREST_ROLE_TAGS };
 }
 
 
@@ -224,13 +241,14 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
       const state = await discoveryState(entities, me);
       if (action === 'saveDiscoveryPreferences') {
         if (!state.active) fail('Stinkrz Unleashed is required to change discovery filters', 403);
-        if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some(key => !['enabled','excluded_tags'].includes(key)) || typeof data.enabled !== 'boolean' || !Array.isArray(data.excluded_tags) || data.excluded_tags.length > 100 || data.excluded_tags.some(tag => typeof tag !== 'string' || tag.length > 80)) fail('Invalid discovery preferences', 400);
+        if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).some(key => !['enabled','excluded_tags','excluded_roles'].includes(key)) || typeof data.enabled !== 'boolean' || !Array.isArray(data.excluded_tags) || data.excluded_tags.length > 100 || data.excluded_tags.some(tag => typeof tag !== 'string' || tag.length > 80)) fail('Invalid discovery preferences', 400);
         const tags = canonicalTags(data.excluded_tags);
         if (tags.some(tag => !DISCOVERY_OPTIONS.includes(tag))) fail('Unknown discovery interest', 400);
-        const patch = { user_id: me.id, enabled: data.enabled, excluded_tags: tags };
+        const roles = data.excluded_roles === undefined ? state.excluded_roles : cleanExcludedRoles(data.excluded_roles);
+        const patch = { user_id: me.id, enabled: data.enabled, excluded_tags: tags, excluded_roles: roles };
         if (state.preference) await entities.DiscoveryPreference.update(state.preference.id, patch);
         else await entities.DiscoveryPreference.create(patch);
-        return respond({ result: discoveryResponse({ ...state, enabled: patch.enabled, excluded_tags: tags }) });
+        return respond({ result: discoveryResponse({ ...state, enabled: patch.enabled, excluded_tags: tags, excluded_roles: roles }) });
       }
       return respond({ result: discoveryResponse(state) });
     }
