@@ -63,6 +63,7 @@ export function secureClient(client) {
       const requestGeneration = generation;
       try {
         const result = await call(entity, mode, { limit: 1000, ...params });
+        if (requestGeneration !== generation || !listeners.size) return;
         const rows = mode === 'mapList' ? result.profiles : mode === 'forMessages' ? [...result.rows] : result;
         if (mode === 'forMessages') {
           let nextSkip = result.nextSkip;
