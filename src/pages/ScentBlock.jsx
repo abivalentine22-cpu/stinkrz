@@ -118,6 +118,7 @@ export default function ScentBlock() {
   const markerFactoryRef = useRef(null);
   const [mapError, setMapError] = useState(null);
   const markersRef = useRef({});
+  const profilesForPinsRef = useRef(new Map());
   const youMarkerRef = useRef(null);
   const watchIdRef = useRef(null);
   const myProfileRef = useRef(null); // stable ref to avoid stale closure in saveLocation
@@ -380,6 +381,15 @@ export default function ScentBlock() {
       .filter(p => mapFilters.maxDistance === "" || parseFloat(p.distance) <= parseFloat(mapFilters.maxDistance));
   }, [profiles, mapFilters, isBlocked, reportedEmails, youPos.lat, youPos.lng]);
 
+  // Marker click handlers must use current server-approved role details.
+  useEffect(() => {
+    profilesForPinsRef.current = new Map(filtered.map(profile => [profile.id, profile]));
+    setSelectedProfile(current => {
+      if (!current || current.user_email === user?.email) return current;
+      return profilesForPinsRef.current.get(current.id) || null;
+    });
+  }, [filtered, user?.email]);
+
   const onlineProfiles = useMemo(() => filtered.filter(p => p.is_online)
     .sort((a, b) => (a.display_name || "").localeCompare(b.display_name || "")), [filtered]);
   const onlineCount = onlineProfiles.length;
@@ -452,7 +462,7 @@ export default function ScentBlock() {
       }
 
       const el = createPinEl(profile);
-      el.addEventListener("click", () => setSelectedProfile(profile));
+      el.addEventListener("click", () => setSelectedProfile(profilesForPinsRef.current.get(profile.id) || null));
 
       el.style.opacity = "0";
       el.style.transform = "scale(0.6)";
