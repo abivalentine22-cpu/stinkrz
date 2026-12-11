@@ -31,7 +31,18 @@ const DISCOVERY_OPTIONS = ["ABDL", "Armpit Worship", "BDSM", "Body Hair", "Body 
 const DISCOVERY_ALIASES = { "Hairy Body": "Body Hair", Dom: "Dominant", Sub: "Submissive", Sweat: "Body Sweat" };
 const canonicalTags = tags => [...new Set((Array.isArray(tags) ? tags : []).filter(tag => typeof tag === 'string').map(tag => Object.hasOwn(DISCOVERY_ALIASES, tag) ? DISCOVERY_ALIASES[tag] : tag))];
 const INTEREST_ROLE_TAGS = ["Armpit Worship", "Body Sweat", "Bondage", "Butt Plugs", "Choking", "Edging", "Feet", "Fisting", "Gags", "Hole Stretching", "Impact Play", "Massage", "Oral", "Praise", "Rimming", "Sensory Play", "Servicing", "Spanking", "Spit", "Throat Training", "Water Sports", "Wax Play"];
-const activeEntitlement = grant => grant?.plan === 'unleashed' && grant.status === 'active' && Date.parse(grant.expires_at) > Date.now();
+const activeEntitlement = grant => grant?.source !== 'stripe_test' && (grant?.source !== 'stripe' || grant.livemode === true) && grant?.plan === 'unleashed' && grant.status === 'active' && Date.parse(grant.expires_at) > Date.now();
+function hasActiveEntitlement(grants) {
+  const manual = grants.find(grant => !['stripe','stripe_test'].includes(grant.source));
+  if (activeEntitlement(manual)) return true;
+  const seen = new Set();
+  for (const grant of grants) {
+    if (grant.source !== 'stripe' || !grant.stripe_subscription_id || seen.has(grant.stripe_subscription_id)) continue;
+    seen.add(grant.stripe_subscription_id);
+    if (activeEntitlement(grant)) return true;
+  }
+  return false;
+}
 function cleanInterestRoles(value, selected) {
   if (!Array.isArray(value) || value.length > 40) fail('Invalid interest roles', 400);
   const tags = new Set(canonicalTags(selected));
@@ -48,7 +59,7 @@ async function withInterestRoles(entities, rows, viewer) {
   const userIds = [...new Set(rows.filter(row => Array.isArray(row.interest_roles) && row.interest_roles.length && row.interest_roles_user_id).map(row => row.interest_roles_user_id))];
   const grants = userIds.length ? await all(entities.PremiumEntitlement, { user_id: { $in: userIds } }, '-updated_date') : [];
   const latest = new Map();
-  for (const grant of grants) if (!latest.has(grant.user_id)) latest.set(grant.user_id, grant);
+  for (const grant of grants) latest.set(grant.user_id, [...(latest.get(grant.user_id) || []), grant]);
   let ownerPreview = isOwnerAdmin(viewer);
   if (userIds.includes(OWNER_ACCOUNT_ID) && !ownerPreview) {
     const owners = await entities.User.filter({ id: OWNER_ACCOUNT_ID }, undefined, 1);
@@ -57,7 +68,7 @@ async function withInterestRoles(entities, rows, viewer) {
   return rows.map(row => {
     const safe = { ...row };
     const rolesUser = row.interest_roles_user_id;
-    const active = !!rolesUser && (activeEntitlement(latest.get(rolesUser)) || (rolesUser === OWNER_ACCOUNT_ID && ownerPreview));
+    const active = !!rolesUser && (hasActiveEntitlement(latest.get(rolesUser) || []) || (rolesUser === OWNER_ACCOUNT_ID && ownerPreview));
     delete safe.interest_roles_user_id;
     safe.interest_roles_active = active;
     if (row.user_email !== viewer?.email) {
@@ -82,11 +93,10 @@ async function discoveryState(entities, me) {
   if (!me.id) fail('Sign in again to load discovery preferences', 401);
   const [preferences, entitlements] = await Promise.all([
     entities.DiscoveryPreference.filter({ user_id: me.id }, '-updated_date', 1),
-    entities.PremiumEntitlement.filter({ user_id: me.id }, '-updated_date', 1),
+    all(entities.PremiumEntitlement, { user_id: me.id }, '-updated_date'),
   ]);
-  const entitlement = entitlements[0];
   const preview = isOwnerAdmin(me);
-  const active = preview || (entitlement?.user_id === me.id && activeEntitlement(entitlement));
+  const active = preview || hasActiveEntitlement(entitlements.filter(grant => grant.user_id === me.id));
   const preference = preferences[0]?.user_id === me.id ? preferences[0] : null;
   return { active, preview, enabled: preference?.enabled === true, excluded_tags: canonicalTags(preference?.excluded_tags), excluded_roles: cleanExcludedRoles(preference?.excluded_roles || []), preference };
 }

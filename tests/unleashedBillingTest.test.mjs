@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { transform } from 'esbuild';
+import { build } from 'esbuild';
+import { resolve } from 'node:path';
 const source = (await readFile('base44/functions/unleashedBillingTest/entry.ts', 'utf8')).replace(/^import .*createClientFromRequest.*;\n/, '');
-const { code } = await transform(source, { loader: 'ts', format: 'esm' });
+const built = await build({ stdin: { contents: source, loader: 'ts', resolveDir: resolve('base44/functions/unleashedBillingTest') }, bundle: true, write: false, format: 'esm', platform: 'node' });
+const code = built.outputFiles[0].text;
 const { handleRequest } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 const owner = { id: '69faa8a3ff7324c96aef6557', role: 'admin', email: 'owner@example.com' };
 const price = { id: 'price_1UlK5yRUuJygTlgaC6JHLCJR', livemode: false, active: true, unit_amount: 599, currency: 'usd', recurring: { interval: 'month', interval_count: 1 } };
@@ -12,6 +14,12 @@ const subscription = { id: 'sub_test123', livemode: false, status: 'active', met
 const session = { id: 'cs_test_example', livemode: false, mode: 'subscription', client_reference_id: owner.id, metadata: meta, status: 'complete', payment_status: 'paid', subscription };
 function fixture({ user = owner, key = 'sk_test_example', pricePatch = {}, sessionPatch = {}, subPatch = {}, failure = false } = {}) {
   const calls = [];
+  const grants = [];
+  const entity = {
+    filter: async query => grants.filter(row => Object.entries(query).every(([k,v]) => row[k] === v)),
+    create: async data => { grants.push({ ...data, id: 'grant-test' }); return grants.at(-1); },
+    update: async (id, patch) => Object.assign(grants.find(row => row.id === id), patch),
+  };
   return { calls, async call(input) {
     const api = async (path, method = 'GET', values = {}, idempotency = null) => {
       calls.push({ path, method, values, idempotency });
@@ -22,7 +30,7 @@ function fixture({ user = owner, key = 'sk_test_example', pricePatch = {}, sessi
       if (path.startsWith('/subscriptions/')) return { ...subscription, status: 'canceled' };
       throw Error('Unexpected call');
     };
-    const r = await handleRequest(new Request('https://test.invalid', { method: 'POST', body: JSON.stringify(input) }), { clientFactory: () => ({ auth: { me: async () => user } }), key, api });
+    const r = await handleRequest(new Request('https://test.invalid', { method: 'POST', body: JSON.stringify(input) }), { clientFactory: () => ({ auth: { me: async () => user }, asServiceRole: { entities: { PremiumEntitlement: entity } } }), key, api });
     return { status: r.status, body: await r.json() };
   } };
 }
@@ -102,13 +110,19 @@ test('Stripe errors without a code preserve the reason and redact credential and
 test('real HTTP transport sends form-encoded checkout data with idempotency and no live keys', async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
+  const grants = [];
+  const entity = {
+    filter: async () => grants,
+    create: async data => { grants.push({ ...data, id: 'transport-grant' }); return grants[0]; },
+    update: async (id, data) => Object.assign(grants[0], data),
+  };
   globalThis.fetch = async (url, options) => {
     calls.push({ url: String(url), options });
     return Response.json(calls.length === 1 ? price : { id: session.id, livemode: false, url: 'https://checkout.stripe.com/c/pay/test' });
   };
   try {
     const r = await handleRequest(new Request('https://test.invalid', { method: 'POST', body: JSON.stringify({ action: 'checkout', attempt: 'transport-test-123456' }) }), {
-      clientFactory: () => ({ auth: { me: async () => owner } }), key: 'sk_test_example', api: null,
+      clientFactory: () => ({ auth: { me: async () => owner }, asServiceRole: { entities: { PremiumEntitlement: entity } } }), key: 'sk_test_example', api: null,
     });
     assert.equal(r.status, 200);
     const call = calls[1];
