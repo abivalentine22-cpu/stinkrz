@@ -6,7 +6,7 @@ const APP_ID = '69faa8a3ff7324c96aef6556';
 const RETURN_URL = 'https://stinkrz.com/settings';
 const headers = { 'Cache-Control': 'no-store' };
 
-export async function handleRequest(req, options = {}) {
+export async function handleRequest(req, options = { clientFactory: null, key: undefined, api: null }) {
   const reply = (body, status = 200) => Response.json(body, { status, headers });
   try {
     const client = (options.clientFactory || createClientFromRequest)(req);
