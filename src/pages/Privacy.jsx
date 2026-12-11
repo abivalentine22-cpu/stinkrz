@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 const SECTIONS = [
   {
     title: "1. Information We Collect",
-    content: `We collect information you provide directly, including your display name, age, bio, profile photo, photo gallery (up to 6 additional photos), gender, sexuality, scent category and intensity, vibe badges, fetish and kink selections, shower frequency, last showered date, and what you're looking for. We also collect your location coordinates when you enable location sharing, and messages you send through the App (including photos, videos, and stickers). We automatically collect usage data such as log-in times, online status, last-active timestamps, and feature interactions. We store push notification tokens to deliver alerts to your device.`,
+    content: `We collect information you provide directly, including your display name, age, bio, profile photo, photo gallery (up to 6 additional photos), gender, sexuality, scent category and intensity, vibe badges, fetish and kink selections, optional Giving/Receiving/Both interest roles, shower frequency, last showered date, and what you're looking for. We also collect your location coordinates when you enable location sharing, and messages you send through the App (including photos, videos, and stickers). We automatically collect usage data such as log-in times, online status, last-active timestamps, and feature interactions. We store push notification tokens to deliver alerts to your device.`,
   },
   {
     title: "2. How We Use Your Information",
@@ -17,7 +17,7 @@ const SECTIONS = [
   },
   {
     title: "4. Sharing Your Information",
-    content: `Your profile information (name, photo, photo gallery, age, bio, scent details, vibe badges, fetishes, gender, and sexuality) is visible to other Stinkrz users. Your messages and shared media are private between you and the recipient. We record who views your profile and who favorites (taps) you, and this information is visible to the relevant users. Your private discovery exclusions are stored separately from your public profile and are not shown to other users. We do not sell your personal data to third parties. We may share data with service providers who help us operate the App (such as cloud storage and push notification providers), subject to confidentiality obligations.`,
+    content: `Your profile information (name, photo, photo gallery, age, bio, scent details, vibe badges, fetishes, gender, and sexuality) is visible to other Stinkrz users. Your messages and shared media are private between you and the recipient. We record who views your profile and who favorites (taps) you, and this information is visible to the relevant users. Interest roles you choose are shown on your profile while Unleashed access is active. Your private discovery exclusions are stored separately from your public profile and are not shown to other users. We do not sell your personal data to third parties. We may share data with service providers who help us operate the App (such as cloud storage and push notification providers), subject to confidentiality obligations.`,
   },
   {
     title: "5. Notifications",

@@ -1,3 +1,5 @@
+import InterestRolePicker from "@/components/profile/InterestRolePicker";
+import { useDiscoveryPreferences } from "@/hooks/useDiscoveryPreferences";
 import { normalizeInterestTags } from "@/lib/interestTags";
 import React, { useState, useEffect, useRef } from "react";
 import { scentIntensity } from "@/lib/scentIntensity";
@@ -27,6 +29,8 @@ const MAX_FETISHES = 6;
 
 export default function Profile() {
   const { user } = useAuth();
+  const { data: unleashed, isPending: unleashedLoading } = useDiscoveryPreferences();
+  const [rolesChanged, setRolesChanged] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -55,6 +59,7 @@ export default function Profile() {
     vibe_badges: [],
     fetishes: [],
     sex_kink_tags: [],
+    interest_roles: [],
     sexual_health: [],
     shower_frequency: "Classified",
     scent_preferences: [],
@@ -77,6 +82,7 @@ export default function Profile() {
         vibe_badges: myProfile.vibe_badges || [],
         fetishes: normalizeInterestTags(myProfile.fetishes),
         sex_kink_tags: normalizeInterestTags(myProfile.sex_kink_tags),
+        interest_roles: myProfile.interest_roles || [],
         sexual_health: myProfile.sexual_health || [],
         shower_frequency: myProfile.shower_frequency || "Classified",
         scent_preferences: myProfile.scent_preferences || [],
@@ -101,6 +107,7 @@ export default function Profile() {
       toast({ title: "Profile could not be saved", description: error?.response?.data?.error || error?.message || "Please try again.", variant: "destructive" });
     },
     onSuccess: () => {
+      setRolesChanged(false);
       queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       toast({ title: "Profile saved!", description: "Your scent profile has been updated." });
     },
@@ -120,6 +127,7 @@ export default function Profile() {
       vibe_badges: form.vibe_badges,
       fetishes: form.fetishes,
       sex_kink_tags: form.sex_kink_tags,
+      ...(unleashed?.active || (rolesChanged && !form.interest_roles.length) ? { interest_roles: form.interest_roles.filter(item => [...form.fetishes, ...form.sex_kink_tags].includes(item.tag)) } : {}),
       sexual_health: form.sexual_health,
       shower_frequency: form.shower_frequency,
       scent_preferences: form.scent_preferences,
@@ -496,6 +504,14 @@ export default function Profile() {
             onSexualHealthChange={(v) => setForm((f) => ({ ...f, sexual_health: v }))}
           />
         </div>
+
+        <InterestRolePicker
+          selected={[...form.fetishes, ...form.sex_kink_tags]}
+          roles={form.interest_roles}
+          access={unleashed}
+          loading={unleashedLoading}
+          onChange={roles => { setRolesChanged(true); setForm(current => ({ ...current, interest_roles: roles })); }}
+        />
 
         {/* Proximity Privacy */}
         <div className="flex items-center justify-between bg-muted/50 rounded-xl p-4 border border-border">
