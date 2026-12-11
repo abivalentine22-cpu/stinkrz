@@ -164,7 +164,7 @@ async function readRows(entities, entity, email, query, measure = (_stage, work)
   }
   const [blocks, rows] = await Promise.all([blocksPromise, measure("records", () => all(entities[entity], storageQuery))]);
   hidden = new Set(blocks.map(b => b.blocker_email === email ? b.blocked_email : b.blocker_email));
-  const visible = measure("filter", () => rows.filter(row => {
+  const visible = await measure("filter", () => rows.filter(row => {
     if (entity === 'BlockedUser') return true;
     const emails = ['user_email','sender_email','receiver_email','from_email','to_email','viewer_email','viewed_email','conversation_partner','actor_email'];
     if (emails.some(key => hidden.has(row[key]))) return false;
