@@ -77,7 +77,7 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
     if(input.action==='verify') {
       if(typeof input.session_id!=='string'||!/^cs_live_[a-zA-Z0-9_]{1,240}$/.test(input.session_id))return reply({error:'Invalid checkout session.'},400);
       const session=await api('/checkout/sessions/'+input.session_id,'GET',{'expand[0]':'subscription'});
-      if(session.livemode!==true||session.client_reference_id!==me.id||session.mode!=='subscription'||
+      if(session.id!==input.session_id||session.livemode!==true||session.client_reference_id!==me.id||session.mode!=='subscription'||
         session.metadata?.app_id!==BILLING_APP_ID||session.metadata?.user_id!==me.id||session.metadata?.plan!=='unleashed')
         return reply({error:'This checkout is unavailable.'},403);
       const subscriptionId=idOf(session.subscription);
@@ -101,11 +101,12 @@ export async function handleRequest(req,options={clientFactory:null,api:null,key
     const pending=grants.filter(grant=>grant.stripe_session_id&&!grant.stripe_subscription_id).slice(0,5);
     for(const grant of pending) {
       const open=await api('/checkout/sessions/'+grant.stripe_session_id);
-      if(open.livemode!==true||open.client_reference_id!==me.id||open.metadata?.entitlement_id!==grant.id)throw new Error('Checkout ownership mismatch');
+      if(open.livemode!==true||open.client_reference_id!==me.id||open.metadata?.entitlement_id!==grant.id||open.metadata?.app_id!==BILLING_APP_ID||open.metadata?.plan!=='unleashed')throw new Error('Checkout ownership mismatch');
       if(open.status==='open'&&validCheckout(open))return reply({url:open.url});
       if(open.status==='complete')return reply({error:'Your payment is being confirmed. Please refresh Settings.'},409);
     }
     const grant=await prepareBillingGrant(entities,me,input.attempt,true,LIVE_PRICE_ID);
+    if(grant.stripe_session_id)return reply({error:'This checkout expired. Please try again.',restart_checkout:true},409);
     const previous=grants.find(item=>/^cus_[a-zA-Z0-9]+$/.test(item.stripe_customer_id||''));
     let customer;
     if(grant.stripe_customer_id||previous?.stripe_customer_id) {

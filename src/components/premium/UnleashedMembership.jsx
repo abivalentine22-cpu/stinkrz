@@ -41,7 +41,7 @@ export default function UnleashedMembership() {
       const expected=action==="portal"?"https://billing.stripe.com":"https://checkout.stripe.com";
       if(url.origin!==expected)throw new Error("Unexpected checkout.");
       window.location.assign(url.href);
-    } catch(failure) {setError(checkoutErrorMessage(failure));setBusy(false);}
+    } catch(failure) {if(failure?.response?.data?.restart_checkout)attempt.current=null;setError(checkoutErrorMessage(failure));setBusy(false);}
   };
   if(billing.isPending)return <p role="status" className="text-sm">Loading membership…</p>;
   if(billing.isError)return <div role="alert" className="text-sm"><p>Your membership could not load.</p><Button variant="outline" onClick={()=>billing.refetch()}>Retry</Button></div>;
