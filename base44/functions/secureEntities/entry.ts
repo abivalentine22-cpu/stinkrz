@@ -133,10 +133,19 @@ async function readRows(entities, entity, email, query, measure = (_stage, work)
   if (entity === 'MessageReaction') {
     const blocks = await blocksPromise;
     hidden = new Set(blocks.map(b => b.blocker_email === email ? b.blocked_email : b.blocker_email));
-    const messages = await all(entities.ChatMessage, participant(email));
-    const ids = messages.filter(m => !hidden.has(m.sender_email) && !hidden.has(m.receiver_email)).map(m => m.id);
-    if (!ids.length) return [];
-    scope = { message_id: { $in: ids } };
+    const approved = [];
+    const needed = pagination ? pagination.skip + pagination.limit : 1000;
+    // Authorize the parents of candidate reactions, never the full inbox.
+    for (let offset = 0; approved.length < needed; offset += 500) {
+      const page = await entities.MessageReaction.filter(query, pagination?.sort || '-created_date', 500, offset);
+      if (!page.length) break;
+      const messageIds = [...new Set(page.map(reaction => reaction.message_id))];
+      const parents = await entities.ChatMessage.filter({ $and: [participant(email), { id: { $in: messageIds } }] }, undefined, 500);
+      const allowed = new Set(parents.filter(message => !hidden.has(message.sender_email) && !hidden.has(message.receiver_email)).map(message => message.id));
+      approved.push(...page.filter(reaction => allowed.has(reaction.message_id) && !hidden.has(reaction.user_email)));
+      if (page.length < 500) break;
+    }
+    return pagination ? approved.slice(pagination.skip, needed) : approved;
   }
   // Avoid an unnecessary compound filter around empty scopes. Profile reads
   // have no additional scope; send their validated query straight to storage.
@@ -245,6 +254,19 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
       return respond({ result: { profiles, ownerMapView } });
     }
     if (['get','update','delete'].includes(action) && (typeof id !== 'string' || !id.trim())) fail('Invalid record id', 400);
+    if (action === 'forMessages') {
+      if (entity !== 'MessageReaction' || !Array.isArray(ids) || !ids.length || ids.length > 500 || ids.some(value => typeof value !== 'string' || !value.trim() || value.length > 200)) fail('Invalid reaction message ids', 400);
+      if (!Number.isInteger(skip) || skip < 0 || skip > 100000 || !Number.isInteger(limit) || limit < 1 || limit > 1000) fail('Invalid reaction pagination', 400);
+      const [parents, blocks] = await Promise.all([
+        entities.ChatMessage.filter({ $and: [participant(me.email), { id: { $in: [...new Set(ids)] } }] }, undefined, 500),
+        all(entities.BlockedUser, { $or: [{ blocker_email: me.email }, { blocked_email: me.email }] }),
+      ]);
+      const hidden = new Set(blocks.map(block => block.blocker_email === me.email ? block.blocked_email : block.blocker_email));
+      const allowedIds = parents.filter(message => !hidden.has(message.sender_email) && !hidden.has(message.receiver_email)).map(message => message.id);
+      if (!allowedIds.length) return respond({ result: { rows: [], nextSkip: null } });
+      const page = await entities.MessageReaction.filter({ message_id: { $in: allowedIds } }, '-created_date', limit, skip);
+      return respond({ result: { rows: page.filter(reaction => !hidden.has(reaction.user_email)), nextSkip: page.length === limit ? skip + limit : null } });
+    }
     if (action === 'reconcileMessages') {
       if (entity !== 'ChatMessage' || !Array.isArray(ids) || ids.length < 1 || ids.length > 1000 || ids.some(value => typeof value !== 'string' || !value.trim() || value.length > 200)) fail('Invalid message ids', 400);
       // Scope and block checks are identical to ordinary message reads. Never
@@ -263,7 +285,7 @@ export async function handleRequest(req, makeClient = createClientFromRequest) {
       }
       if (typeof sort !== 'string' || !['id','created_date','updated_date',...FIELDS[entity]].includes(sort.replace(/^-/, ''))) fail('Invalid sort', 400);
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(skip) || skip < 0 || skip > 100000) fail('Invalid pagination', 400);
-      const messagePage = entity === 'ChatMessage' && action === 'list' ? { sort, limit, skip } : null;
+      const messagePage = ['ChatMessage','MessageReaction'].includes(entity) && action === 'list' ? { sort, limit, skip } : null;
       const rows = await readRows(entities, entity, me.email, action === 'get' ? { id } : query, measure, messagePage, me);
       const descending = sort.startsWith('-');
       const key = sort.replace(/^-/, '');

@@ -47,8 +47,8 @@ export function secureClient(client) {
     inFlightReads.set(key, request);
     return request;
   };
-  const channelFor = (entity, mode = 'list') => {
-    const channelKey = mode === 'list' ? entity : `${entity}:${mode}`;
+  const channelFor = (entity, mode = 'list', params = {}) => {
+    const channelKey = mode === 'list' ? entity : `${entity}:${mode}:${JSON.stringify(params)}`;
     if (channels.has(channelKey)) return channels.get(channelKey);
     const listeners = new Set();
     let snapshot = new Map();
@@ -62,8 +62,17 @@ export function secureClient(client) {
       running = true;
       const requestGeneration = generation;
       try {
-        const result = await call(entity, mode, { limit: 1000 });
-        const rows = mode === 'mapList' ? result.profiles : result;
+        const result = await call(entity, mode, { limit: 1000, ...params });
+        const rows = mode === 'mapList' ? result.profiles : mode === 'forMessages' ? [...result.rows] : result;
+        if (mode === 'forMessages') {
+          let nextSkip = result.nextSkip;
+          while (nextSkip !== null) {
+            const page = await call(entity, mode, { limit: 1000, ...params, skip: nextSkip });
+            if (requestGeneration !== generation || !listeners.size) return;
+            rows.push(...page.rows);
+            nextSkip = page.nextSkip;
+          }
+        }
         if (requestGeneration !== generation || !listeners.size) return;
         const next = new Map(rows.map(row => [row.id, row]));
         if (entity === 'ChatMessage') {
@@ -123,6 +132,7 @@ export function secureClient(client) {
               }
             }
             generation++;
+            if (mode === 'forMessages') channels.delete(channelKey);
             clearInterval(timer); timer = null; snapshot = new Map();
             document.removeEventListener('visibilitychange', refresh);
           }
@@ -152,6 +162,14 @@ export function secureClient(client) {
           delete: id => mutate('delete', { id }),
           subscribe: callback => channelFor(name).subscribe(callback),
           subscribeMap: callback => channelFor(name, 'mapList').subscribe(callback),
+          subscribeForMessages: (ids, callback) => {
+            const normalized = [...new Set(ids)].sort();
+            const stops = [];
+            for (let index = 0; index < normalized.length; index += 500) {
+              stops.push(channelFor(name, 'forMessages', { ids: normalized.slice(index, index + 500) }).subscribe(callback));
+            }
+            return () => stops.forEach(stop => stop());
+          },
         });
       }
       return handlers.get(name);

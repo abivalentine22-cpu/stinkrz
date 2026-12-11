@@ -9,17 +9,20 @@ import { base44 } from "@/api/base44Client";
 export function useMessageReactions(messages, myEmail) {
   const [reactions, setReactions] = useState({});
 
-  const hasMessages = !!messages?.length;
+  const messageIdsKey = JSON.stringify([...new Set((messages || []).map(message => message.id).filter(id => typeof id === "string" && id))].sort());
 
-  // The shared channel supplies the authorized initial snapshot and updates.
-  // Avoid a separate request for every message, and poll only with a chat open.
+  // Batch only the messages rendered in this conversation. Changing chats
+  // replaces the subscription even when both chats contain the same count.
   useEffect(() => {
     setReactions({});
-    if (!myEmail || !hasMessages) return;
-    const unsub = base44.entities.MessageReaction.subscribe((event) => {
+    const messageIds = JSON.parse(messageIdsKey);
+    if (!myEmail || !messageIds.length) return;
+    let cancelled = false;
+    const unsub = base44.entities.MessageReaction.subscribeForMessages(messageIds, (event) => {
+      if (cancelled) return;
       const d = event.data;
       if (!d) return;
-      if (event.type === "create") {
+      if (event.type === "create" || event.type === "update") {
         setReactions(prev => ({
           ...prev,
           [d.message_id]: [...(prev[d.message_id] || []).filter(r => r.id !== d.id), d],
@@ -34,8 +37,8 @@ export function useMessageReactions(messages, myEmail) {
         });
       }
     });
-    return unsub;
-  }, [myEmail, hasMessages]);
+    return () => { cancelled = true; unsub(); };
+  }, [myEmail, messageIdsKey]);
 
   const toggleReaction = async (messageId, emoji) => {
     const existing = (reactions[messageId] || []).find(
