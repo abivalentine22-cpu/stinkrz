@@ -40,7 +40,12 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
         const safeCode = typeof details.error?.code === 'string' && /^[a-z_]{1,80}$/.test(details.error.code) ? details.error.code : 'request_failed';
-        throw Object.assign(new Error('Stripe test request failed'), { providerStatus: response.status, providerCode: safeCode });
+        const safeMessage = typeof details.error?.message === 'string' ? details.error.message
+          .replace(/(?:sk|rk|pk)_(?:test|live)_[A-Za-z0-9]+/g, '[redacted key]')
+          .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted email]')
+          .replace(/https?:\/\/[^\s]+/g, '[Stripe dashboard]')
+          .slice(0, 240) : '';
+        throw Object.assign(new Error('Stripe test request failed'), { providerStatus: response.status, providerCode: safeCode, providerMessage: safeMessage });
       }
       return response.json();
     });
@@ -110,7 +115,8 @@ export async function handleRequest(req, options = { clientFactory: null, key: u
     const providerStatus = Number.isInteger(error?.providerStatus) ? error.providerStatus : null;
     const providerCode = typeof error?.providerCode === 'string' && /^[a-z_]{1,80}$/.test(error.providerCode) ? error.providerCode : 'request_failed';
     console.warn('Unleashed test failure', JSON.stringify({ phase, providerStatus, providerCode }));
-    return reply({ error: 'The Stripe test could not finish (' + phase + ': ' + providerCode + '). Please share this message with Rowan.' }, 502);
+    const providerMessage = typeof error?.providerMessage === 'string' ? error.providerMessage.slice(0, 240) : '';
+    return reply({ error: ('The Stripe test could not finish (' + phase + ': ' + providerCode + ', HTTP ' + (providerStatus || 'unavailable') + '). ' + providerMessage).slice(0, 300) }, 502);
   }
 }
 
